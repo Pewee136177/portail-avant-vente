@@ -1,0 +1,23 @@
+# Configuration propre à chaque installation
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Données locales et sauvegardes
+*.sqlite3
+*.sqlite3-*
+*.dump
+sauvegardes/
+staticfiles/
+*.log
+
+# Environnements de développement
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.coverage

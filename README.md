@@ -6,13 +6,15 @@ Prototype web du portail avant-vente, version 0.1.0. Le lot couvre une famille d
 
 **Installation proposée avec PostgreSQL.** Prévoir Ubuntu Server, Docker Engine avec le module Compose v2, Python 3 pour initialiser les secrets, et un compte autorisé à utiliser Docker. Le premier lancement télécharge les images et les dépendances. Les polices et les scripts de l’interface sont ensuite servis par le portail. [Installation de Docker sur Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
 
-Ces trois commandes s’exécutent sur le serveur, dans le dossier contenant l’archive.
+Avec Git installé sur Ubuntu, cloner le dépôt privé depuis un compte GitHub autorisé, puis lancer le portail.
 
 ```bash
-unzip Portail_AV_Prototype_0.1.0.zip
-cd portail-av
+git clone https://github.com/Pewee136177/portail-avant-vente.git
+cd portail-avant-vente
 bash demarrer.sh
 ```
+
+Si le serveur utilise une clé SSH GitHub, l’adresse de clonage est `git@github.com:Pewee136177/portail-avant-vente.git`. Avec l’archive ZIP, décompresser celle-ci puis lancer `bash demarrer.sh` dans le dossier `portail-av`.
 
 Le script crée un fichier privé `.env`, initialise PostgreSQL, applique les migrations, démarre le serveur et charge la prestation fictive « Déploiement de postes sur site ». Il demande l’identifiant du premier administrateur et son mot de passe dans le terminal. Aucune valeur par défaut n’est fournie. Pour démarrer avec un catalogue vide, utiliser `bash demarrer.sh --vide` dès la première installation. Relancer le script conserve les données, les secrets et les comptes.
 
@@ -105,3 +107,21 @@ Pour changer le port du serveur, modifier `AV_PORT` dans `.env` et relancer `doc
 - **Périmètre livré.** Questionnaire de déploiement, chiffrage ponctuel en euros HT, offre globale par affaire, un pilote par étude et une équipe par compte. Toutes les prestations configurées utilisent cette famille de questionnaire.
 - **Évolutions du cahier des charges.** SSO et MFA d’entreprise, CRM et ERP, imports Excel de masse, catalogue multi-familles avec éditeur de questions, P&L BUILD/RUN pluriannuel, variantes par lot, frais de structure, workflow d’approbation, pièces jointes libres et notifications différées relèvent des lots suivants. Le prototype utilise des comptes locaux, une génération PDF synchrone et des rôles PostgreSQL distincts pour le serveur web et les migrations.
 - **Tests.** La commande `bash scripts/tester.sh` crée une instance PostgreSQL de recette isolée sur un réseau Compose distinct. Elle exécute la suite puis arrête cette instance. Les scénarios couvrent le calcul mixte, les taux manquants, les habilitations, l’assistance AV, les PDF figés, l’invalidation des sessions, les doublons et deux requêtes simultanées de remise.
+
+## Historique Git
+
+La branche `main` contient le code et le [cahier des charges](docs/Cahier_des_charges.docx). Les tags `cahier-des-charges-v0.1`, `cahier-des-charges-v0.2` et `cahier-des-charges-v0.3` correspondent aux trois documents livrés. Le tag `v0.1.0` identifie les sources du prototype de l’archive.
+
+```bash
+git log --oneline --decorate
+git tag --list
+git show cahier-des-charges-v0.2:docs/Cahier_des_charges.docx > cahier-v0.2.docx
+```
+
+Pour mettre à jour une installation Docker existante, depuis la branche `main`, sauvegarder la base puis récupérer les changements.
+
+```bash
+bash scripts/sauvegarder.sh
+git pull --ff-only
+bash demarrer.sh
+```
