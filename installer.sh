@@ -76,6 +76,9 @@ snap_engine=0
 if [[ $(command -v docker || true) == /snap/bin/docker ]]; then snap_engine=1; fi
 packages=()
 command -v git >/dev/null || packages+=(git)
+if [[ $repo == git@* ]] && ! is_project "$destination" && ! command -v ssh >/dev/null; then
+    packages+=(openssh-client)
+fi
 command -v python3 >/dev/null || packages+=(python3)
 installed ca-certificates || packages+=(ca-certificates)
 engine=docker.io; compose=docker-compose-v2; buildx=docker-buildx

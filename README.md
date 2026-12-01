@@ -126,6 +126,17 @@ git tag --list
 git show cahier-des-charges-v0.2:docs/Cahier_des_charges.docx > cahier-v0.2.docx
 ```
 
+Les deux premiers commits GitHub ont servi à transférer les archives. GitHub a réenregistré les six jalons suivants avec de nouveaux identifiants. Les fichiers et les droits d’exécution de chacun de ces jalons ont été comparés aux versions d’origine.
+
+Pour retrouver les identifiants d’avant l’import, extraire l’archive conservée dans le deuxième commit du dépôt. Depuis un clone GitHub complet, ces commandes créent une copie distincte avec les six commits d’origine et leurs quatre tags.
+
+```bash
+git show 2e3c2056ea38:historique-installateur.bundle > ../atelier-av-original.bundle
+git clone --branch main ../atelier-av-original.bundle ../atelier-av-original
+```
+
+Pour poursuivre les essais à partir d’un ancien bundle déjà cloné, garder ce répertoire et créer un nouveau clone GitHub à côté. Une instance PostgreSQL déjà alimentée utilise les secrets de son fichier `.env` d’origine. Conserver ce fichier et sauvegarder la base avant toute bascule.
+
 Pour mettre à jour une installation Docker existante, depuis la branche `main`, sauvegarder la base puis récupérer les changements.
 
 ```bash
