@@ -4,19 +4,25 @@ Prototype web du portail avant-vente, version 0.1.0. Le lot couvre une famille d
 
 ## Démarrer sur Ubuntu Server
 
-**Installation proposée avec PostgreSQL.** Prévoir Ubuntu Server, Docker Engine avec le module Compose v2, Python 3 pour initialiser les secrets, et un compte autorisé à utiliser Docker. Le premier lancement télécharge les images et les dépendances. Les polices et les scripts de l’interface sont ensuite servis par le portail. [Installation de Docker sur Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
-
-Avec Git installé sur Ubuntu, cloner le dépôt privé depuis un compte GitHub autorisé, puis lancer le portail.
+Depuis ta session SSH sur Ubuntu, avec un compte qui accède au dépôt privé, exécuter ces commandes. L’installateur travaille dans le clone et utilise `sudo` lorsque l’installation de paquets ou l’accès au moteur Docker le demandent.
 
 ```bash
 git clone https://github.com/Pewee136177/portail-avant-vente.git
 cd portail-avant-vente
-bash demarrer.sh
+bash installer.sh
 ```
 
-Si le serveur utilise une clé SSH GitHub, l’adresse de clonage est `git@github.com:Pewee136177/portail-avant-vente.git`. Avec l’archive ZIP, décompresser celle-ci puis lancer `bash demarrer.sh` dans le dossier `portail-av`.
+**Sur un serveur neuf où Git manque**, télécharger le fichier `installer.sh` depuis ce dépôt, le copier sur le serveur et lancer `bash installer.sh`. Il installe aussi Git et clone le projet dans `./portail-avant-vente` avec les droits du compte qui a lancé le script. Pour utiliser une clé SSH GitHub déjà configurée, lancer `bash installer.sh --ssh`. Avec un dossier de destination personnalisé, utiliser `--dossier /chemin/atelier-av`. Une archive du projet déjà décompressée convient également.
 
-Le script crée un fichier privé `.env`, initialise PostgreSQL, applique les migrations, démarre le serveur et charge la prestation fictive « Déploiement de postes sur site ». Il demande l’identifiant du premier administrateur et son mot de passe dans le terminal. Aucune valeur par défaut n’est fournie. Pour démarrer avec un catalogue vide, utiliser `bash demarrer.sh --vide` dès la première installation. Relancer le script conserve les données, les secrets et les comptes.
+| Étape | Comportement |
+|---|---|
+| Diagnostic | `bash installer.sh --verifier` contrôle Ubuntu, Git, Python 3, les certificats, Docker Engine, Compose et Buildx. Il affiche les paquets manquants et l’accès au moteur. Le code de sortie vaut `0` si les prérequis sont prêts, `1` sinon. |
+| Prérequis manquants | Installation via APT. Un hôte neuf utilise les paquets Ubuntu et le composant `universe` si nécessaire. Une installation Docker CE conserve sa famille de paquets et utilise son dépôt APT configuré. Le script peut démarrer le service Docker local. |
+| Déploiement | Génération d’un fichier `.env` privé, contrôle du port, construction de l’image, démarrage de PostgreSQL, migrations, contrôle de `/sante/` depuis l’hôte et création du premier administrateur dans le terminal. |
+| Catalogue initial | L’installation ordinaire ajoute la prestation de démonstration et ses montants fictifs. Pour initialiser uniquement l’équipe, lancer `bash installer.sh --vide`. Utiliser à nouveau cette option lors des relances si le catalogue doit rester vide. |
+| Relance | Relancer la même commande dans le même dossier conserve les comptes, le volume PostgreSQL et les secrets. Si le volume existe et que `.env` manque, le script demande de restaurer le fichier d’origine. Un port occupé est signalé avant de démarrer la pile. |
+
+Le premier lancement demande une connexion aux dépôts de paquets, au registre d’images et aux dépendances Python. Prévoir un terminal interactif pour la création de l’administrateur. Son mot de passe est choisi sur le serveur. L’adresse de clonage SSH est `git@github.com:Pewee136177/portail-avant-vente.git`. [Paquets Compose pour Ubuntu](https://packages.ubuntu.com/noble/docker-compose-v2) · [Dépôt officiel Docker CE](https://docs.docker.com/engine/install/ubuntu/)
 
 **Ouvrir le portail depuis son PC.** Par défaut, le port 8080 écoute sur la boucle locale du serveur. Depuis le PC, ouvrir une seconde console et remplacer les deux valeurs dans la commande suivante par l’utilisateur SSH et le nom ou l’adresse du serveur.
 
@@ -87,6 +93,8 @@ Un taux métier manquant pour une base interne positive laisse le coût à compl
 | Vérifier le manifeste | `docker compose config -q` |
 | Sauvegarder la base et les PDF | `bash scripts/sauvegarder.sh` |
 
+Si le moteur Docker exige les privilèges administrateur, préfixer les commandes `docker compose` et les scripts de sauvegarde ou de recette par `sudo`.
+
 PostgreSQL utilise le volume nommé `donnees`. Les PDF remis sont conservés dans la base avec la version correspondante. Conserver le fichier `.env` séparément avec accès restreint et copier le dump hors du serveur si l’on veut le protéger d’une panne d’hôte.
 
 **Vérifier un dump sur une base d’essai neuve.** Remplacer le nom du fichier de sauvegarde. Ces commandes restaurent dans une autre base de données du même serveur PostgreSQL.
@@ -123,5 +131,5 @@ Pour mettre à jour une installation Docker existante, depuis la branche `main`,
 ```bash
 bash scripts/sauvegarder.sh
 git pull --ff-only
-bash demarrer.sh
+bash installer.sh
 ```

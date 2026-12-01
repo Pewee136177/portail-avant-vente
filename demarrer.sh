@@ -6,15 +6,32 @@ case "${1:-}" in
   --vide) seed=() ;;
   *) echo "Usage : bash demarrer.sh [--vide]" >&2; exit 2 ;;
 esac
-docker compose version >/dev/null || { echo "Installer Docker Engine et le module Docker Compose sur Ubuntu." >&2; exit 1; }
+engine=(docker)
+if [[ ${AV_DOCKER_SUDO:-0} == 1 ]]; then engine=(sudo -H -- docker --host unix:///var/run/docker.sock); fi
+compose() { "${engine[@]}" compose "$@"; }
+compose version >/dev/null || { echo 'Relancer avec bash installer.sh pour installer les prérequis.' >&2; exit 1; }
+if [[ ! -e .env ]]; then
+    data=$("${engine[@]}" volume ls --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-atelier-av}" --filter 'label=com.docker.compose.volume=donnees' --format '{{.Name}}')
+    if [[ -n $data ]]; then
+        echo "Le volume PostgreSQL $data existe. Restaurer son fichier .env dans ce dossier avant de relancer." >&2
+        exit 1
+    fi
+fi
 python3 scripts/configurer.py
-docker compose config -q
-docker compose up -d --build web
-for ((i=0;i<60;i++)); do
-  if docker compose exec -T web python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/sante/',timeout=2)" >/dev/null 2>&1; then break; fi
-  sleep 2
-done
-docker compose exec -T web python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/sante/',timeout=4)"
-docker compose exec -T web python manage.py init_portail "${seed[@]}"
-docker compose exec web python manage.py premier_admin
-echo "Portail prêt. Consulter le port AV_PORT dans .env (8080 à la première installation)."
+compose config -q
+# Comparer au port déjà publié pour permettre la relance d’un portail en service.
+current=$(compose port web 8000 2>/dev/null || true)
+compose config --format json | python3 scripts/acces_http.py verifier-port "$current"
+if ! compose up -d --build web; then
+    echo "Démarrage interrompu. Diagnostic : ${engine[*]} compose logs --tail=80 db migrate web" >&2
+    exit 1
+fi
+published=$(compose port web 8000)
+python3 scripts/acces_http.py attendre "$published"
+compose exec -T web python manage.py init_portail "${seed[@]}"
+if [[ -t 0 && -t 1 ]]; then
+    compose exec web python manage.py premier_admin
+else
+    compose exec -T web python manage.py premier_admin </dev/null
+fi
+python3 scripts/acces_http.py afficher "$published"

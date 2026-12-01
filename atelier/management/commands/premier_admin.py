@@ -1,9 +1,12 @@
+import sys
 from getpass import getpass
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Q
+
 from atelier.models import Team, User
 from atelier.services import log
 
@@ -18,6 +21,8 @@ class Command(BaseCommand):
         ):
             self.stdout.write("Un administrateur actif existe déjà.")
             return
+        if not sys.stdin.isatty():
+            raise CommandError("Ouvrir une session interactive (ssh -t) et relancer l’installation pour créer le premier administrateur.")
         username = input("Identifiant du premier administrateur : ").strip()
         try:
             u = User(

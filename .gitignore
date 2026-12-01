@@ -1,6 +1,7 @@
 # Configuration propre à chaque installation
 .env
 .env.*
+.atelier-env-*
 !.env.example
 *.pem
 *.key
