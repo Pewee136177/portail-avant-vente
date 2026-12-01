@@ -1,0 +1,9 @@
+**
+!requirements.txt
+!manage.py
+!portail/
+!portail/**
+!atelier/
+!atelier/**
+**/__pycache__/
+**/*.pyc

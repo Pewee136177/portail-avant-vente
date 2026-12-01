@@ -1,0 +1,10 @@
+Django==5.2.19
+asgiref==3.13.0
+sqlparse==0.6.1
+gunicorn==26.2.0
+psycopg[binary]==3.3.9
+typing-extensions==4.16.0
+whitenoise==6.11.0
+reportlab==4.4.9
+pillow==13.0.0
+charset-normalizer==3.5.2

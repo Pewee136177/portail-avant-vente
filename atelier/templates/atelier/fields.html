@@ -1,0 +1,4 @@
+{{ form.non_field_errors }}
+{% for f in form.hidden_fields %}{{ f }}{{ f.errors }}{% endfor %}
+<div class="fields">{% for f in form.visible_fields %}<div class="field {% if f.field.widget.input_type == 'checkbox' %}check{% endif %}">{% if f.field.widget.input_type == 'checkbox' %}{{ f }}{{ f.label_tag }}{% else %}{{ f.label_tag }}{{ f }}{% endif %}
+{% if f.help_text %}<div class="help">{{ f.help_text }}</div>{% endif %}{{ f.errors }}</div>{% endfor %}</div>

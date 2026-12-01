@@ -1,0 +1,4 @@
+{% extends 'atelier/base.html' %}{% block title %}{{ title }}{% endblock %}{% block content %}
+{% if case %}<a class="back" href="{% url 'affaire' case.pk %}">‹ {{ case.ref }}</a>{% elif back %}<a class="back" href="{% url back %}">‹ Retour</a>{% endif %}
+<header class="pagehead"><div><h1>{{ title }}</h1>{% if sub %}<p>{{ sub }}</p>{% endif %}</div></header>
+<form class="card form-panel {% if wide %}wide{% endif %}" method="post">{% csrf_token %}{% include 'atelier/fields.html' %}<div class="actions"><button>{{ submit }}</button></div></form>{% endblock %}

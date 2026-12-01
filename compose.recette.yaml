@@ -1,0 +1,27 @@
+name: atelier-av-recette
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: exercice
+      POSTGRES_USER: testeur
+      POSTGRES_PASSWORD: ${AV_TEST_PASSWORD:?secret temporaire de recette}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD","pg_isready","-U","testeur","-d","exercice"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  tests:
+    build: .
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: exercice
+      POSTGRES_USER: testeur
+      POSTGRES_PASSWORD: ${AV_TEST_PASSWORD:?secret temporaire de recette}
+      AV_SECRET_KEY: ${AV_TEST_PASSWORD:?secret temporaire de recette}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python","manage.py","test","--noinput"]

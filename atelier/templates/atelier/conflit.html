@@ -1,0 +1,1 @@
+{% extends 'atelier/base.html' %}{% block title %}Action à vérifier{% endblock %}{% block content %}<div class="card pad"><h1>Action à vérifier</h1><p>{{ why }}</p><a class="button" href="{% url 'affaire' case.pk %}">Revenir à l’affaire</a></div>{% endblock %}

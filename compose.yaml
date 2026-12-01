@@ -1,0 +1,58 @@
+name: atelier-av
+x-environment: &environment
+  AV_SECRET_KEY: ${AV_SECRET_KEY:?Initialiser le fichier .env}
+  AV_ALLOWED_HOSTS: ${AV_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1]}
+  AV_HTTPS: ${AV_HTTPS:-0}
+  AV_TRUSTED_ORIGINS: ${AV_TRUSTED_ORIGINS:-}
+  POSTGRES_HOST: db
+  POSTGRES_DB: portail
+x-app: &app
+  image: atelier-av:0.1.0
+  build: .
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: portail
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Initialiser le fichier .env}
+      AV_APP_PASSWORD: ${AV_APP_PASSWORD:?Initialiser le fichier .env}
+      AV_MIGRATION_PASSWORD: ${AV_MIGRATION_PASSWORD:?Initialiser le fichier .env}
+    volumes:
+      - donnees:/var/lib/postgresql/data
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/10-portail.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -d portail"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  migrate:
+    <<: *app
+    environment:
+      <<: *environment
+      POSTGRES_USER: av_schema
+      POSTGRES_PASSWORD: ${AV_MIGRATION_PASSWORD:?Initialiser le fichier .env}
+    command: ["python","manage.py","migrate","--noinput"]
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    <<: *app
+    environment:
+      <<: *environment
+      POSTGRES_USER: av_web
+      POSTGRES_PASSWORD: ${AV_APP_PASSWORD:?Initialiser le fichier .env}
+    restart: unless-stopped
+    ports:
+      - "${AV_BIND:-127.0.0.1}:${AV_PORT:-8080}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/sante/', timeout=4)"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+volumes:
+  donnees:

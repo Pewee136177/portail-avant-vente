@@ -1,0 +1,22 @@
+{% load static %}<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#153d38">
+<title>{% block title %}Portail avant-vente{% endblock %} · Atelier AV</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="{% static 'atelier/ui.css' %}"><script src="{% static 'atelier/ui.js' %}" defer></script></head>
+<body><a class="skip" href="#contenu">Aller au contenu</a>
+{% if user.is_authenticated %}
+<div class="shell"><aside class="sidebar"><a class="brand" href="{% url 'accueil' %}"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Atelier <b>AV</b></a>
+<nav aria-label="Navigation principale">
+{% if not user.is_portal_admin %}<div class="nav-group">Espace de travail</div>
+<a {% if nav == 'home' %}aria-current="page"{% endif %} href="{% url 'accueil' %}"><span class="glyph" aria-hidden="true">▦</span>Tableau de bord</a>
+<a {% if nav == 'cases' %}aria-current="page"{% endif %} href="{% url 'affaires' %}"><span class="glyph" aria-hidden="true">▱</span>Affaires</a>
+<a {% if nav == 'queue' %}aria-current="page"{% endif %} href="{% url 'demandes' %}"><span class="glyph" aria-hidden="true">⇄</span>Demandes AV</a>{% endif %}
+<div class="nav-group">Référentiels</div><a {% if nav == 'catalog' %}aria-current="page"{% endif %} href="{% url 'catalogue' %}"><span class="glyph" aria-hidden="true">▤</span>Catalogue</a>
+{% if user.is_portal_admin %}<a {% if nav == 'admin' %}aria-current="page"{% endif %} href="{% url 'administration' %}"><span class="glyph" aria-hidden="true">⚙</span>Administration</a>{% elif user.manages_catalog %}<a href="{% url 'admin_catalogue' %}"><span class="glyph" aria-hidden="true">⚙</span>Gérer le catalogue</a>{% endif %}
+</nav><div class="side-foot"><span class="avatar">{{ user.label|slice:":1"|upper }}</span><div><strong>{{ user.label }}</strong><small>{{ user.profile_label }}</small></div></div></aside>
+<div class="workspace"><header class="topbar"><span class="context"><i></i>{{ user.team.name|default:"Espace interne" }}</span><div><a href="{% url 'password' %}">Mon compte</a><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-button" type="submit">Déconnexion</button></form></div></header>
+<main id="contenu" class="main">
+{% else %}<main id="contenu" class="guest">{% endif %}
+{% if messages %}{% for msg in messages %}<div role="status" class="notice">{{ msg }}</div>{% endfor %}{% endif %}
+{% block content %}{% endblock %}
+</main>{% if user.is_authenticated %}</div></div>{% endif %}
+</body></html>
