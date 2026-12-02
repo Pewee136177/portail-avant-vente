@@ -104,8 +104,41 @@ class QuoteForm(forms.Form):
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=0, initial=0)
 
     def __init__(self, *args, **kwargs):
+        kwargs.setdefault("label_suffix", "")
         super().__init__(*args, **kwargs)
         self.fields["service"].queryset = Service.objects.filter(active=True).order_by("name")
+
+    def steps(self):
+        sections = [
+            (
+                "Besoin",
+                "Prestation et périmètre",
+                "Choisissez la prestation du catalogue et précisez le volume à déployer.",
+                ("service", "valuation", "units", "sites"),
+            ),
+            (
+                "Intervention",
+                "Organisation de l’intervention",
+                "Répartissez la réalisation et le pilotage entre vos équipes et vos partenaires.",
+                ("outsourced", "visits", "pilot", "hours"),
+            ),
+            (
+                "Conditions",
+                "Conditions de réalisation",
+                "Vérifiez les fournitures, les déplacements, les accès et la recette.",
+                ("supplies", "travel", "schedule", "acceptance"),
+            ),
+            ("Synthèse", "Vérifier le chiffrage", "", ()),
+        ]
+        return [
+            {
+                "label": label,
+                "title": title,
+                "description": description,
+                "fields": [self[name] for name in names],
+            }
+            for label, title, description, names in sections
+        ]
 
     def clean(self):
         d = super().clean()

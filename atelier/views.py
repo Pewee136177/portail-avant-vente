@@ -1,10 +1,11 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction, connection
-from django.db.models import Sum, Q, OuterRef, Subquery
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Subquery, Sum
 from django.db.utils import DatabaseError
 from django.http import HttpResponse, JsonResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -48,6 +49,23 @@ def health(request):
     return JsonResponse({"service": "disponible"})
 
 
+def portfolio_rows(cases):
+    active = Support.objects.exclude(state=Support.State.DONE).select_related("assignee")
+    last_offer = Quote.objects.filter(case_id=OuterRef("pk")).order_by("-number")
+    return cases.select_related("owner").prefetch_related(
+        Prefetch("requests", queryset=active, to_attr="active_support")
+    ).annotate(
+        last_price=Subquery(last_offer.values("snapshot__price")[:1]),
+        last_version=Subquery(last_offer.values("number")[:1]),
+        last_issued=Subquery(last_offer.values("issued")[:1]),
+    )
+
+
+def case_action(request):
+    action = request.GET.get("action")
+    return action if sales(request.user) and action in ("appui", "chiffrer") else ""
+
+
 @login_required
 def home(request):
     u = request.user
@@ -66,34 +84,68 @@ def home(request):
         (Decimal(v) for v in closed_quotes.values_list("snapshot__price", flat=True)), Decimal(0)
     )
     activities = Activity.objects.filter(case__in=cases)
+    today = timezone.localdate()
+    active = Support.objects.filter(case_id=OuterRef("pk")).exclude(state=Support.State.DONE)
+    portfolio = cases.filter(outcome=Case.Outcome.OPEN).annotate(
+        unassigned=Exists(active.filter(assignee__isnull=True)),
+        upcoming=Exists(active.filter(due__range=(today, today + timedelta(days=10)))),
+        waiting=Exists(active.filter(state=Support.State.WAIT)),
+    )
+    counts = portfolio.aggregate(
+        all=Count("pk", distinct=True),
+        upcoming_count=Count("pk", filter=Q(upcoming=True), distinct=True),
+        unassigned_count=Count("pk", filter=Q(unassigned=True), distinct=True),
+        waiting_count=Count("pk", filter=Q(waiting=True), distinct=True),
+    )
+    filters = [
+        ("all", "Toutes", counts["all"]),
+        ("upcoming", "À rendre sous 10 jours", counts["upcoming_count"]),
+        ("unassigned", "À affecter", counts["unassigned_count"]),
+        ("waiting", "En attente", counts["waiting_count"]),
+    ]
+    selected = request.GET.get("filtre", "all")
+    if selected in ("upcoming", "unassigned", "waiting"):
+        portfolio = portfolio.filter(**{selected: True})
+    else:
+        selected = "all"
     return show(
         request,
         "home",
         nav="home",
-        open_count=cases.filter(outcome="open").count(),
+        open_count=counts["all"],
         studies_count=studies.count(),
         hours=Decimal(activities.aggregate(s=Sum("minutes"))["s"] or 0) / 60,
         volume=volume,
-        recent=cases.select_related("owner").order_by("-created")[:6],
-        queue=studies.select_related("case", "assignee").order_by("created")[:5],
+        rows=page(request, portfolio_rows(portfolio).order_by("-unassigned", "-created", "pk")),
+        filters=filters,
+        selected=selected,
+        today=today,
+        is_manager=manager(u),
         may_create=sales(u),
     )
 
 
 @login_required
 def cases_view(request):
-    rows = visible_cases(request.user).select_related("owner")
+    rows = visible_cases(request.user)
+    action = case_action(request)
+    if action:
+        rows = rows.filter(outcome=Case.Outcome.OPEN, owner=request.user)
+        if action == "appui":
+            active = Support.objects.filter(case_id=OuterRef("pk")).exclude(state=Support.State.DONE)
+            rows = rows.filter(~Exists(active))
     search = request.GET.get("q", "").strip()[:100]
     status = request.GET.get("etat", "")
     if search:
         rows = rows.filter(Q(client__icontains=search) | Q(title__icontains=search))
-    if status in Case.Outcome.values:
+    if not action and status in Case.Outcome.values:
         rows = rows.filter(outcome=status)
     return show(
         request,
         "cases",
         nav="cases",
-        rows=page(request, rows.order_by("-created")),
+        rows=page(request, portfolio_rows(rows).order_by("-created", "pk")),
+        action=action,
         q=search,
         status=status,
         states=Case.Outcome.choices,
@@ -127,7 +179,7 @@ def new_case(request):
                 )
             if created:
                 log(request.user, "Affaire ouverte", obj)
-        return redirect("affaire", pk=obj.pk)
+        return redirect(case_action(request) or "affaire", pk=obj.pk)
     return show(
         request,
         "form",

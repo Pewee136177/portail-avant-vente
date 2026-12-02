@@ -1,52 +1,146 @@
 (() => {
   const form = document.getElementById("quote-form");
   if (!form) return;
-  const panel = document.getElementById("simulation");
-  const price = new Intl.NumberFormat("fr-FR", {style:"currency",currency:"EUR"});
-  let timer, controller, sequence = 0;
-  function text(tag, value, cls) {
+
+  const simulation = document.getElementById("simulation");
+  const steps = [...form.querySelectorAll("[data-step]")];
+  const panels = [...form.querySelectorAll("[data-panel]")];
+  const prev = form.querySelector("[data-prev]");
+  const next = form.querySelector("[data-next]");
+  const save = form.querySelector("[data-save]");
+  const review = form.querySelector("[data-review]");
+  const currency = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+  let current = 0;
+  let timer;
+  let controller;
+  let sequence = 0;
+  let dirty = false;
+
+  function element(tag, value, className) {
     const node = document.createElement(tag);
     node.textContent = value;
-    if (cls) node.className = cls;
+    if (className) node.className = className;
     return node;
   }
+
+  function line(label, value) {
+    const row = document.createElement("div");
+    row.append(element("dt", label), element("dd", value));
+    return row;
+  }
+
+  function displayAnswers() {
+    review.replaceChildren();
+    for (const field of form.querySelectorAll(".field input, .field select")) {
+      let value = field.value;
+      if (field.tagName === "SELECT" && value) value = field.selectedOptions[0].textContent;
+      if (field.type === "date" && field.valueAsDate) {
+        value = field.valueAsDate.toLocaleDateString("fr-FR", { timeZone: "UTC" });
+      }
+      review.append(line(field.labels[0].textContent.replace(/\s*:\s*$/, ""), value || "À compléter"));
+    }
+    review.hidden = false;
+  }
+
+  function showStep(index, focus = true) {
+    current = index;
+    for (const [i, panel] of panels.entries()) {
+      panel.hidden = i !== index;
+      steps[i].setAttribute("aria-current", i === index ? "step" : "false");
+      steps[i].classList.toggle("visited", i < index);
+    }
+    const last = index === panels.length - 1;
+    prev.hidden = index === 0;
+    next.hidden = last;
+    save.hidden = !last;
+    if (last) displayAnswers();
+    if (focus) panels[index].querySelector("h2").focus();
+  }
+
+  for (const [index, button] of steps.entries()) {
+    button.addEventListener("click", () => showStep(index));
+  }
+  prev.addEventListener("click", () => showStep(current - 1));
+  next.addEventListener("click", () => {
+    const invalid = panels[current].querySelector(":invalid");
+    if (invalid) invalid.reportValidity();
+    else showStep(current + 1);
+  });
+
+  function renderPrice(data) {
+    const lines = document.createElement("dl");
+    lines.className = "price-lines";
+    for (const sale of data.sales) lines.append(line(sale.label, currency.format(sale.amount)));
+    simulation.replaceChildren(
+      element("p", "Prix de vente estimé", "price-caption"),
+      element("strong", currency.format(data.price), "quote-total"),
+      lines
+    );
+    for (const warning of data.warnings) simulation.append(element("p", warning, "warning"));
+    if (data.demo) simulation.append(element("small", "Tarifs de démonstration."));
+  }
+
   async function simulate(id) {
-    if (!form.checkValidity()) { panel.replaceChildren(text("p","Complétez les champs requis pour calculer le prix.")); return; }
+    if (form.querySelector("input:invalid, select:invalid")) {
+      simulation.replaceChildren(element("p", "Choisissez une prestation et complétez les champs requis pour calculer le prix.", "muted"));
+      return;
+    }
     controller = new AbortController();
     const body = new FormData(form);
-    body.set("intent","preview");
+    body.set("intent", "preview");
     try {
-      const response = await fetch(form.action || window.location.href,{method:"POST",body,credentials:"same-origin",headers:{Accept:"application/json"},signal:controller.signal});
-      if (id !== sequence) return;
-      if (!(response.headers.get("content-type") || "").includes("application/json")) throw Error("session");
+      const response = await fetch(form.action, {
+        method: "POST", body, credentials: "same-origin",
+        headers: { Accept: "application/json" }, signal: controller.signal,
+      });
+      if (!(response.headers.get("content-type") || "").includes("application/json")) throw Error();
       const data = await response.json();
       if (id !== sequence) return;
-      if (!response.ok) {
-        const errors = Object.values(data.errors || {}).flat().map(x=>text("p",x.message,"warning"));
-        panel.replaceChildren(...(errors.length ? errors : [text("p","La simulation est indisponible.")]));
-        return;
+      if (response.ok) renderPrice(data);
+      else {
+        const errors = Object.values(data.errors || {}).flat().map(e => element("p", e.message, "warning"));
+        simulation.replaceChildren(...(errors.length ? errors : [element("p", "Simulation indisponible.")]));
       }
-      const lines = data.sales.map(l => text("p",l.label+" · "+price.format(l.amount)));
-      const warnings = data.warnings.map(w=>text("p",w,"warning"));
-      panel.replaceChildren(text("strong",price.format(data.price),"quote-total"),...lines,...warnings);
-      if (data.demo) panel.append(text("small","Tarifs de démonstration."));
-    } catch (e) {
-      if (e.name !== "AbortError" && id === sequence) panel.replaceChildren(text("p","Simulation indisponible. Les réponses sont encore dans le formulaire."));
+    } catch (error) {
+      if (error.name !== "AbortError" && id === sequence) {
+        simulation.replaceChildren(element("p", "Simulation indisponible. Vous pouvez relancer le calcul.", "muted"));
+        const retry = element("button", "Recalculer", "secondary");
+        retry.type = "button";
+        retry.addEventListener("click", schedule);
+        simulation.append(retry);
+      }
     }
   }
+
   function schedule() {
-    sequence++; const id=sequence;
+    const id = ++sequence;
     clearTimeout(timer);
     if (controller) controller.abort();
-    panel.replaceChildren(text("p","Calcul en cours…"));
-    timer=setTimeout(()=>simulate(id),300);
+    simulation.replaceChildren(element("p", "Calcul en cours…", "muted"));
+    timer = setTimeout(() => simulate(id), 280);
   }
-  let dirty = false;
-  form.addEventListener("input",() => { dirty=true; schedule(); });
-  form.addEventListener("submit",() => { dirty=false; });
-  window.addEventListener("beforeunload",event => {
-    if (dirty) { event.preventDefault(); event.returnValue=""; }
+
+  form.querySelector("[data-steps]").hidden = false;
+  form.querySelector("[data-simulate]").hidden = true;
+  form.noValidate = true;
+  const errorIndex = panels.findIndex(panel => panel.querySelector(".errorlist"));
+  showStep(Math.max(0, errorIndex), false);
+  form.addEventListener("input", () => { dirty = true; schedule(); });
+  form.addEventListener("submit", event => {
+    const invalid = form.querySelector("input:invalid, select:invalid");
+    if (invalid) {
+      event.preventDefault();
+      showStep(panels.indexOf(invalid.closest("[data-panel]")));
+      invalid.reportValidity();
+    } else if (current < panels.length - 1) {
+      event.preventDefault();
+      showStep(current + 1);
+    } else {
+      dirty = false;
+    }
   });
-  form.addEventListener("change",schedule);
+  window.addEventListener("beforeunload", event => {
+    if (dirty) { event.preventDefault(); event.returnValue = ""; }
+  });
   schedule();
 })();

@@ -1,1 +1,18 @@
-{% extends 'atelier/base.html' %}{% block title %}Affaires{% endblock %}{% block content %}<header class="pagehead"><div><h1>Affaires</h1><p>Les projets commerciaux de votre périmètre.</p></div>{% if may_create %}<a class="button" href="{% url 'nouvelle_affaire' %}">+ Nouvelle affaire</a>{% endif %}</header><section class="card"><form class="filters" method="get"><div><label for="q">Client ou affaire</label><input id="q" name="q" value="{{ q }}" placeholder="Rechercher"></div><div><label for="etat">Issue</label><select name="etat" id="etat"><option value="">Toutes</option>{% for v,t in states %}<option value="{{ v }}" {% if v == status %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div><button class="secondary">Filtrer</button></form>{% include 'atelier/cases_table.html' with cases=rows %}{% include 'atelier/pager.html' %}</section>{% endblock %}
+{% extends 'atelier/base.html' %}{% load atelier_ui %}
+{% block title %}Affaires{% endblock %}
+{% block content %}
+<header class="pagehead"><div>
+  <h1>{% if action == 'appui' %}Demander un appui{% elif action == 'chiffrer' %}Chiffrer une prestation{% else %}Affaires{% endif %}</h1>
+  <p>{% if action %}Choisissez l’affaire concernée ou ouvrez-en une nouvelle.{% else %}Les projets commerciaux de votre périmètre, ouverts et clôturés.{% endif %}</p>
+</div>{% if may_create %}<a class="button" href="{% url 'nouvelle_affaire' %}{% if action %}?action={{ action }}{% endif %}">{% icon 'plus' %}Nouvelle affaire</a>{% endif %}</header>
+<section class="portfolio">
+  <form class="filters" method="get">
+    <div><label for="q">Client ou affaire</label><input id="q" name="q" value="{{ q }}" type="search" placeholder="Rechercher"></div>
+    {% if action %}<input type="hidden" name="action" value="{{ action }}">
+    {% else %}<div><label for="etat">Issue commerciale</label><select name="etat" id="etat"><option value="">Toutes</option>{% for v,t in states %}<option value="{{ v }}" {% if v == status %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>{% endif %}
+    <button class="secondary">{% icon 'sliders-horizontal' %}Filtrer</button>
+  </form>
+  {% include 'atelier/cases_table.html' with cases=rows show_owner=True %}
+  {% include 'atelier/pager.html' %}
+</section>
+{% endblock %}

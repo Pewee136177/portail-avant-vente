@@ -1,5 +1,32 @@
-{% extends 'atelier/base.html' %}{% block title %}Administration{% endblock %}{% block content %}<header class="pagehead"><div><h1>Administration</h1><p>Comptes, habilitations et référentiels du portail.</p></div><a class="button" href="{% url 'nouveau_compte' %}">+ Nouveau compte</a></header>
-<div class="metrics admin-metrics"><article class="metric highlight"><span>Comptes actifs</span><strong>{{ active }}</strong><small>Sur {{ total }} compte{{ total|pluralize }} enregistré{{ total|pluralize }}</small></article><article class="metric"><span>Équipes</span><strong>{{ teams }}</strong><a href="{% url 'equipes' %}">Gérer les équipes →</a></article><article class="metric"><span>Prestations actives</span><strong>{{ services }}</strong><a href="{% url 'catalogue' %}">Voir le catalogue →</a></article></div>
-<div class="twocol"><section class="card"><div class="card-head"><h2>Comptes utilisateurs</h2><a href="{% url 'comptes' %}">Tout voir →</a></div>{% for m in users %}<a href="{% url 'compte' m.pk %}" class="list-row"><div class="person"><span class="avatar light">{{ m.label|slice:":1"|upper }}</span><div><strong>{{ m.label }}</strong><small>{{ m.profile_label }} · {{ m.team.name|default:"Sans équipe" }}</small></div></div><span class="badge {% if m.is_active %}done{% else %}inactive{% endif %}">{% if m.is_active %}Actif{% else %}Désactivé{% endif %}</span></a>{% endfor %}</section>
-<div><section class="card"><div class="card-head"><h2>Paramétrage</h2></div><a class="list-row" href="{% url 'equipes' %}"><div><strong>Équipes</strong><small>Périmètres des utilisateurs</small></div><span>›</span></a>{% if user.manages_catalog %}<a class="list-row" href="{% url 'admin_catalogue' %}"><div><strong>Catalogue et barèmes</strong><small>Prestations, tarifs et taux métier</small></div><span>›</span></a>{% endif %}<a class="list-row" href="{% url 'journal' %}"><div><strong>Journal d’administration</strong><small>Modifications et publications</small></div><span>›</span></a></section></div></div>
-<section class="card"><div class="card-head"><h2>Dernières modifications</h2></div><div class="timeline">{% for e in events %}<div><small>{{ e.happened|date:"d/m/Y · H:i" }} · {{ e.actor.label|default:"Initialisation" }}</small><span>{{ e.label }}</span></div>{% empty %}<p>Aucun changement enregistré.</p>{% endfor %}</div></section>{% endblock %}
+{% extends 'atelier/base.html' %}{% load atelier_ui %}
+{% block title %}Administration{% endblock %}
+{% block content %}
+<header class="pagehead">
+  <div><h1>Administration</h1><p>Comptes, habilitations et référentiels du portail.</p></div>
+  <a class="button" href="{% url 'nouveau_compte' %}">{% icon 'plus' %}Nouveau compte</a>
+</header>
+<div class="metrics admin-metrics">
+  <article class="metric"><span>{% icon 'identification-card' %}Comptes actifs</span><strong>{{ active }}</strong><small>Sur {{ total }} compte{{ total|pluralize }} enregistré{{ total|pluralize }}</small></article>
+  <article class="metric"><span>{% icon 'users-three' %}Équipes</span><strong>{{ teams }}</strong><a href="{% url 'equipes' %}">Gérer les équipes {% icon 'arrow-right' %}</a></article>
+  <article class="metric"><span>{% icon 'books' %}Prestations actives</span><strong>{{ services }}</strong><a href="{% url 'catalogue' %}">Voir le catalogue {% icon 'arrow-right' %}</a></article>
+</div>
+<div class="twocol admin-layout">
+  <section class="card">
+    <div class="card-head"><h2>Comptes utilisateurs</h2><a href="{% url 'comptes' %}">Tout voir {% icon 'arrow-right' %}</a></div>
+    {% for m in users %}<a href="{% url 'compte' m.pk %}" class="list-row">
+      <div class="person"><span class="avatar">{% firstof m.first_name.0 m.username.0 %}{{ m.last_name.0 }}</span><div><strong>{{ m.label }}</strong><small>{{ m.profile_label }} · {{ m.team.name|default:"Sans équipe" }}</small></div></div>
+      <span class="badge {% if m.is_active %}done{% else %}inactive{% endif %}">{% if m.is_active %}Actif{% else %}Désactivé{% endif %}</span>
+    </a>{% endfor %}
+  </section>
+  <section class="card settings-list">
+    <div class="card-head"><h2>Paramétrage</h2></div>
+    <a class="list-row" href="{% url 'equipes' %}">{% icon 'users-three' %}<div><strong>Équipes</strong><small>Périmètres des utilisateurs</small></div>{% icon 'caret-right' %}</a>
+    {% if user.manages_catalog %}<a class="list-row" href="{% url 'admin_catalogue' %}">{% icon 'sliders-horizontal' %}<div><strong>Catalogue et barèmes</strong><small>Prestations, tarifs et taux métier</small></div>{% icon 'caret-right' %}</a>{% endif %}
+    <a class="list-row" href="{% url 'journal' %}">{% icon 'clipboard-text' %}<div><strong>Journal d’administration</strong><small>Modifications et publications</small></div>{% icon 'caret-right' %}</a>
+  </section>
+</div>
+<section class="card">
+  <div class="card-head"><h2>Dernières modifications</h2></div>
+  <div class="timeline">{% for e in events %}<div><small>{{ e.happened|date:"d/m/Y · H:i" }} · {{ e.actor.label|default:"Initialisation" }}</small><span>{{ e.label }}</span></div>{% empty %}<p>Aucun changement enregistré.</p>{% endfor %}</div>
+</section>
+{% endblock %}

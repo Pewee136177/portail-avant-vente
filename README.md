@@ -54,7 +54,7 @@ Le premier compte arrive sur **Administration**. Ce compte gère la configuratio
 
 ## Chiffrer une affaire témoin
 
-Avec le compte commercial, choisir **Nouvelle affaire**. Renseigner un client et un objet, ouvrir le chiffrage puis sélectionner **DEP-POSTE**. La simulation réagit aux réponses. Le bouton **Simuler** fonctionne aussi sans JavaScript. **Enregistrer le chiffrage** crée le brouillon.
+Depuis l’accueil du commercial, choisir **Chiffrer une prestation**, puis une affaire ouverte ou **Nouvelle affaire**. Dans **Besoin**, sélectionner **DEP-POSTE**. Compléter **Intervention** et **Conditions**. Le prix HT se recalcule à chaque modification. Dans **Synthèse**, vérifier les réponses puis choisir **Enregistrer le chiffrage** pour créer ou actualiser le brouillon. Sans JavaScript, toutes les questions sont affichées et le bouton **Simuler** calcule le prix.
 
 | Question | Réponse du cas témoin |
 |---|---|
