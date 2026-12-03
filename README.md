@@ -118,7 +118,7 @@ Pour changer le port du serveur, modifier `AV_PORT` dans `.env` et relancer `doc
 
 ## Historique Git
 
-La branche `main` contient le code et le [cahier des charges](docs/Cahier_des_charges.docx). Les tags `cahier-des-charges-v0.1`, `cahier-des-charges-v0.2` et `cahier-des-charges-v0.3` correspondent aux trois documents livrés. Le tag `v0.1.0` identifie les sources du prototype de l’archive.
+La branche `main` contient le code et le [cahier des charges](docs/Cahier_des_charges.docx). Les tags `cahier-des-charges-v0.1`, `cahier-des-charges-v0.2` et `cahier-des-charges-v0.3` correspondent aux trois documents livrés. La version 0.4 du cahier ajoute le retour du prototype 0.1.0 : couverture de chaque exigence, écarts à résoudre avant le lot 1 et décisions D17 et D18. Le tag `v0.1.0` identifie les sources du prototype de l’archive.
 
 ```bash
 git log --oneline --decorate
