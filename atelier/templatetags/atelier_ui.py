@@ -15,3 +15,13 @@ def icon(name):
         static("atelier/icons/atelier.svg"),
         name,
     )
+
+
+@register.filter
+def duree_av(minutes):
+    if minutes is None:
+        return "À estimer"
+    hours, remainder = divmod(minutes, 60)
+    if hours and remainder:
+        return f"{hours} h {remainder:02d}"
+    return f"{hours} h" if hours or not remainder else f"{remainder} min"

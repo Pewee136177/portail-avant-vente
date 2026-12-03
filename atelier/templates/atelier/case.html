@@ -14,6 +14,13 @@
 <nav class="section-links" aria-label="Dans cette affaire"><a href="#appui">Demande d’appui</a><a href="#chiffrages">Chiffrages</a><a href="#activite">Activité</a><a href="#historique">Historique</a></nav>
 <div class="twocol"><div>
 <section id="appui" class="card"><div class="card-head"><h2>Demande d’appui</h2>{% if can_ask %}<a class="button secondary compact" href="{% url 'appui' case.pk %}">Demander un appui</a>{% endif %}</div>{% if current %}<div class="pad"><span class="badge {{ current.state }}">{{ current.get_state_display }}</span><p>{{ current.brief|linebreaksbr }}</p><div class="detail-note">Pilote · {{ current.assignee.label|default:"À affecter" }}<br>Échéance souhaitée · {{ current.due|date:"d/m/Y"|default:"À convenir" }}{% if current.note %}<br>{{ current.note }}{% endif %}</div>
+{% if may_read_estimate %}
+<div class="pad">
+  <strong>Reste à faire AV</strong>
+  <p>{{ current.remaining_minutes|duree_av }}{% if current.estimated_at %} <small>· {{ current.estimated_by.label }}, le {{ current.estimated_at|date:"d/m/Y à H:i" }}</small>{% endif %}</p>
+  {% if can_work %}<a href="{% url 'reste_a_faire' case.pk current.pk %}">{% if current.remaining_minutes == None %}Estimer{% else %}Réviser{% endif %} le reste à faire</a>{% endif %}
+</div>
+{% endif %}
 {% if may_assign %}<form class="inline" method="post" action="{% url 'transition' case.pk %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ current.revision }}"><input type="hidden" name="request_id" value="{{ current.id }}"><input type="hidden" name="action" value="assign"><div><label for="person">Avant-vente à affecter</label><select name="person" id="person" required><option value="">Choisir</option>{% for e in engineers %}<option value="{{ e.pk }}">{{ e.label }}</option>{% endfor %}</select></div><button class="secondary">Affecter</button></form>{% endif %}
 {% if can_transition and current.assignee_id %}<form class="flow-form" method="post" action="{% url 'transition' case.pk %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ current.revision }}"><input type="hidden" name="request_id" value="{{ current.id }}">
 {% if current.state == 'study' %}<label for="note">Motif d’attente ou livrable</label><input id="note" name="note" maxlength="250" required><div class="actions"><button class="secondary" name="action" value="wait">Mettre en attente</button><button name="action" value="deliver">Livrer l’étude</button></div>

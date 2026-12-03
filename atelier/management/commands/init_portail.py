@@ -24,6 +24,12 @@ class Command(BaseCommand):
                 code="DEP-POSTE",
                 defaults={
                     "name": "Déploiement de postes sur site",
+                    "search_terms": "renouvellement, installation, PC, parc informatique",
+                    "customer_questions": (
+                        "Combien de postes sont concernés sur chaque site ?\n"
+                        "Qui assure le pilotage et la recette ?\n"
+                        "Quelles contraintes d’accès ou d’horaires faut-il prévoir ?"
+                    ),
                     "description": "Pose et recette de postes de travail, avec pilotage, fournitures et déplacements selon le besoin.",
                 },
             )

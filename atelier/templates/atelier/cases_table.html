@@ -7,7 +7,7 @@
   {% for c in cases %}{% with r=c.active_support.0 %}
     <tr>
       <td class="case-name">
-        <a class="record" href="{% if action %}{% url action c.pk %}{% else %}{% url 'affaire' c.pk %}{% endif %}">{{ c.client }}<small>{{ c.title }}</small></a>
+        <a class="record" href="{% if action %}{% url action c.pk %}{% if selection %}?prestation={{ selection.pk }}{% endif %}{% else %}{% url 'affaire' c.pk %}{% endif %}">{{ c.client }}<small>{{ c.title }}</small></a>
         {% if show_owner %}<small class="case-meta">{{ c.ref }} · {{ c.owner.label }}</small>{% endif %}
       </td>
       <td data-label="Avant-vente">

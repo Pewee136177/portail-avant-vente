@@ -88,6 +88,8 @@ class Service(models.Model):
     code = models.SlugField("Référence", max_length=24, unique=True)
     name = models.CharField("Désignation", max_length=100)
     description = models.CharField("Description", max_length=240)
+    search_terms = models.CharField("Mots-clés et synonymes", max_length=400, blank=True, default="", db_default="")
+    customer_questions = models.TextField("Questions à poser au client", max_length=2000, blank=True, default="", db_default="")
     active = models.BooleanField("Proposer dans les nouveaux devis", default=True)
 
     def __str__(self):
@@ -167,6 +169,11 @@ class Support(models.Model):
         User, on_delete=models.PROTECT, null=True, blank=True, related_name="assignments"
     )
     note = models.CharField("Motif d’attente ou livrable", max_length=250, blank=True)
+    remaining_minutes = models.PositiveIntegerField("Reste à faire AV (minutes)", null=True, blank=True)
+    estimated_at = models.DateTimeField(null=True, editable=False)
+    estimated_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, editable=False, related_name="+"
+    )
     revision = models.PositiveIntegerField(default=1)
     created = models.DateTimeField(auto_now_add=True)
 
@@ -232,6 +239,7 @@ class Event(models.Model):
     happened = models.DateTimeField(auto_now_add=True)
     actor = models.ForeignKey(User, on_delete=models.PROTECT, null=True)
     case = models.ForeignKey(Case, on_delete=models.PROTECT, null=True, related_name="events")
+    internal_activity = models.BooleanField(default=False, db_default=False)
     label = models.CharField(max_length=220)
 
     def __str__(self):

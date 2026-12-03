@@ -6,8 +6,13 @@
   <div><h1>Chiffrage guidé</h1><p>{{ case.title }} <span class="divider-dot">·</span> {{ case.ref }}</p></div>
   <span class="badge">{% if draft %}Brouillon · V{{ draft.number }}{% else %}Nouveau brouillon{% endif %}</span>
 </header>
+{% if other_selection %}
+  <p class="notice">Cette affaire a déjà un brouillon pour {{ draft.service.code }} · {{ draft.service.name }}.
+    Le formulaire reprend ses réponses. <a href="{% url 'affaires' %}?action=chiffrer&amp;prestation={{ other_selection.pk }}">Choisir une autre affaire pour {{ other_selection.code }} · {{ other_selection.name }}</a>
+  </p>
+{% endif %}
 <div class="quote-layout">
-  <form method="post" class="questionnaire" id="quote-form">
+  <form method="post" action="{% url 'chiffrer' case.pk %}" class="questionnaire" id="quote-form">
     {% csrf_token %}{{ form.non_field_errors }}
     {% for f in form.hidden_fields %}{{ f }}{{ f.errors }}{% endfor %}
     {% if not has_catalog %}<p class="notice">Aucune prestation active. Le référent doit publier une prestation et son tarif.</p>{% endif %}

@@ -1,6 +1,6 @@
 from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView
 from django.urls import path, reverse_lazy
-from atelier import administration as a, views as v
+from atelier import administration as a, pilotage, views as v
 
 urlpatterns = [
     path("", v.home, name="accueil"),
@@ -25,6 +25,8 @@ urlpatterns = [
     path("affaires/<uuid:pk>/transition/", v.transition, name="transition"),
     path("affaires/<uuid:pk>/activite/", v.activity, name="activite"),
     path("affaires/<uuid:pk>/issue/", v.outcome, name="issue"),
+    path("pilotage/", pilotage.dashboard, name="pilotage"),
+    path("affaires/<uuid:pk>/appuis/<int:sid>/reste-a-faire/", pilotage.estimate, name="reste_a_faire"),
     path("demandes/", v.queue, name="demandes"),
     path("catalogue/", v.catalog, name="catalogue"),
     path("affaires/<uuid:pk>/chiffrer/", v.quote_edit, name="chiffrer"),

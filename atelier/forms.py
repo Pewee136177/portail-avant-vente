@@ -269,7 +269,12 @@ class TradeForm(forms.ModelForm):
 class ServiceForm(forms.ModelForm):
     class Meta:
         model = Service
-        fields = ["code", "name", "description", "active"]
+        fields = ["code", "name", "description", "search_terms", "customer_questions", "active"]
+        widgets = {"customer_questions": forms.Textarea(attrs={"rows": 4})}
+        help_texts = {
+            "search_terms": "Ajoutez les termes que les commerciaux emploient pour chercher cette prestation.",
+            "customer_questions": "Une question par ligne. Ces questions apparaissent dans le catalogue et servent à préparer l’entretien.",
+        }
 
 
 class TariffForm(forms.ModelForm):

@@ -10,6 +10,7 @@ from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Subquery, Sum
 from django.db.utils import DatabaseError
 from django.http import HttpResponse, JsonResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST, require_GET, require_http_methods
 from .access import visible_cases, sales, manager, assigned, can_edit, can_issue, guard
@@ -126,10 +127,20 @@ def home(request):
     )
 
 
+def catalog_selection(request):
+    value = request.GET.get("prestation")
+    if value is None:
+        return None
+    if not value.isascii() or not value.isdigit() or len(value) > 19:
+        raise Http404("Prestation introuvable.")
+    return get_object_or_404(Service, pk=int(value), active=True)
+
+
 @login_required
 def cases_view(request):
     rows = visible_cases(request.user)
     action = case_action(request)
+    selection = catalog_selection(request) if action == "chiffrer" else None
     if action:
         rows = rows.filter(outcome=Case.Outcome.OPEN, owner=request.user)
         if action == "appui":
@@ -147,6 +158,7 @@ def cases_view(request):
         nav="cases",
         rows=page(request, portfolio_rows(rows).order_by("-created", "pk")),
         action=action,
+        selection=selection,
         q=search,
         status=status,
         states=Case.Outcome.choices,
@@ -157,6 +169,8 @@ def cases_view(request):
 @guard(sales)
 @require_http_methods(["GET", "POST"])
 def new_case(request):
+    action = case_action(request)
+    selection = catalog_selection(request) if action == "chiffrer" else None
     form = CaseForm(request.POST or None, initial={"operation": uuid.uuid4()})
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
@@ -180,12 +194,19 @@ def new_case(request):
                 )
             if created:
                 log(request.user, "Affaire ouverte", obj)
-        return redirect(case_action(request) or "affaire", pk=obj.pk)
+        if selection:
+            return redirect(reverse("chiffrer", args=[obj.pk], query={"prestation": selection.pk}))
+        return redirect(action or "affaire", pk=obj.pk)
+    chooser = {"action": action}
+    if selection:
+        chooser["prestation"] = selection.pk
     return show(
         request,
         "form",
         nav="cases",
         title="Nouvelle affaire",
+        sub=str(selection) if selection else "",
+        back_url=reverse("affaires", query=chooser) if action else None,
         form=form,
         submit="Créer l’affaire",
         back="affaires",
@@ -197,9 +218,11 @@ def case_detail(request, pk):
     c = case_for(request, pk)
     u = request.user
     quotes = c.quotes.order_by("-number")
-    current = c.requests.exclude(state="done").select_related("assignee").first()
+    current = c.requests.exclude(state="done").select_related("assignee", "estimated_by").first()
     individual = manager(u) or u.role == User.Role.ENGINEER
+    may_read_estimate = manager(u) or bool(current and current.assignee_id == u.pk)
     can_work = (manager(u) or assigned(u, c)) and c.outcome == "open"
+    events = c.events.all() if may_read_estimate else c.events.filter(internal_activity=False)
     return show(
         request,
         "case",
@@ -212,6 +235,7 @@ def case_detail(request, pk):
         can_edit=can_edit(u, c),
         can_ask=sales(u) and c.owner_id == u.pk and c.outcome == "open" and not current,
         can_work=can_work,
+        may_read_estimate=may_read_estimate,
         may_assign=manager(u),
         can_transition=can_work and bool(current),
         engineers=User.objects.filter(
@@ -224,7 +248,7 @@ def case_detail(request, pk):
         if individual
         else [],
         minutes=c.activities.aggregate(m=Sum("minutes"))["m"] or 0,
-        events=c.events.order_by("-happened")[:16],
+        events=events.order_by("-happened", "-pk")[:16],
         can_outcome=u.pk == c.owner_id or manager(u),
         outcomes=Case.Outcome.choices,
     )
@@ -482,9 +506,18 @@ def catalog(request):
             unit_price=Subquery(latest.values("sell_unit")[:1]),
             available_since=Subquery(latest.values("since")[:1]),
         )
-        .order_by("name")
+        .order_by("name", "pk")
     )
-    return show(request, "catalog", nav="catalog", items=services, may_create=sales(request.user))
+    search = request.GET.get("q", "").strip()[:100]
+    for term in search.split():
+        services = services.filter(
+            Q(code__icontains=term) | Q(name__icontains=term)
+            | Q(description__icontains=term) | Q(search_terms__icontains=term)
+        )
+    return show(
+        request, "catalog", nav="catalog", rows=page(request, services),
+        catalog_search=search, may_create=sales(request.user),
+    )
 
 
 @login_required
@@ -493,8 +526,11 @@ def quote_edit(request, pk):
     c = case_for(request, pk)
     if not can_edit(request.user, c):
         raise PermissionDenied
-    draft = c.quotes.filter(issued__isnull=True).first()
+    selection = catalog_selection(request) if request.method == "GET" and sales(request.user) else None
+    draft = c.quotes.filter(issued__isnull=True).select_related("service").first()
     prior = draft or c.quotes.order_by("-number").first()
+    if selection and not draft and prior and prior.service_id != selection.pk:
+        prior = None
     initial = (
         dict(
             prior.answers,
@@ -504,6 +540,8 @@ def quote_edit(request, pk):
         if prior
         else {}
     )
+    if selection and not draft:
+        initial["service"] = selection.pk
     initial["revision"] = draft.revision if draft else 0
     initial["draft_id"] = draft.pk if draft else None
     intent = request.POST.get("intent", "save")
@@ -582,6 +620,7 @@ def quote_edit(request, pk):
         form=form,
         draft=draft,
         preview=preview,
+        other_selection=selection if draft and selection and draft.service_id != selection.pk else None,
         may_handoff=sales(request.user)
         and not c.requests.exclude(state=Support.State.DONE).exists(),
         has_catalog=Service.objects.filter(active=True).exists(),

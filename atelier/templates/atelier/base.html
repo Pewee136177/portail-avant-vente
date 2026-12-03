@@ -24,6 +24,7 @@
         <a {% if nav == 'home' %}aria-current="page"{% endif %} href="{% url 'accueil' %}">{% icon 'house' %}Accueil</a>
         <a {% if nav == 'cases' %}aria-current="page"{% endif %} href="{% url 'affaires' %}">{% icon 'folder-open' %}Affaires</a>
         <a {% if nav == 'queue' %}aria-current="page"{% endif %} href="{% url 'demandes' %}">{% icon 'lifebuoy' %}Demandes AV</a>
+        {% if user.role == 'manager' and user.team_id %}<a {% if nav == 'pilotage' %}aria-current="page"{% endif %} href="{% url 'pilotage' %}">{% icon 'clock' %}Pilotage AV</a>{% endif %}
       {% endif %}
       <a {% if request.resolver_match.url_name == 'catalogue' %}aria-current="page"{% endif %} href="{% url 'catalogue' %}">{% icon 'books' %}Catalogue</a>
       {% if user.manages_catalog %}<a {% if request.resolver_match.url_name == 'admin_catalogue' or request.resolver_match.url_name == 'ref_create' or request.resolver_match.url_name == 'ref_edit' %}aria-current="page"{% endif %} href="{% url 'admin_catalogue' %}">{% icon 'gear-six' %}Catalogue et barèmes</a>{% endif %}
