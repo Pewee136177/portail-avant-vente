@@ -1,6 +1,7 @@
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -14,7 +15,7 @@ from django.views.decorators.http import require_POST, require_GET, require_http
 from .access import visible_cases, sales, manager, assigned, can_edit, can_issue, guard
 from .models import Case, Support, Activity, Quote, Service, User, Tariff
 from .forms import CaseForm, BriefForm, ActivityForm, QuoteForm
-from .services import log, inputs, price
+from .services import draft_snapshot, inputs, log, price
 from .documents import render_offer
 
 
@@ -50,7 +51,7 @@ def health(request):
 
 
 def portfolio_rows(cases):
-    active = Support.objects.exclude(state=Support.State.DONE).select_related("assignee")
+    active = Support.objects.exclude(state=Support.State.DONE).select_related("assignee").defer("handoff")
     last_offer = Quote.objects.filter(case_id=OuterRef("pk")).order_by("-number")
     return cases.select_related("owner").prefetch_related(
         Prefetch("requests", queryset=active, to_attr="active_support")
@@ -206,6 +207,8 @@ def case_detail(request, pk):
         case=c,
         quotes=quotes,
         current=current,
+        delivered_handoffs=c.requests.filter(state=Support.State.DONE, source_quote__isnull=False)
+        .order_by("-created", "-pk"),
         can_edit=can_edit(u, c),
         can_ask=sales(u) and c.owner_id == u.pk and c.outcome == "open" and not current,
         can_work=can_work,
@@ -247,34 +250,98 @@ def queue(request):
     )
 
 
+def questionnaire_summary(quote):
+    snapshot = quote.snapshot
+    return {
+        "number": quote.number,
+        "revision": quote.revision,
+        "service": snapshot["service"],
+        "reference": snapshot["reference"],
+        "valuation": quote.valuation.strftime("%d/%m/%Y"),
+        "answers": QuoteForm.answer_rows(quote.answers),
+        "warnings": snapshot["warnings"],
+        "price": snapshot["price"],
+        "demo": snapshot.get("demo", False),
+    }
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
-def ask(request, pk):
+def ask(request, pk, qid=None):
     c = case_for(request, pk)
     if not sales(request.user) or c.owner_id != request.user.pk:
         raise PermissionDenied
-    form = BriefForm(request.POST or None)
+    source = get_object_or_404(c.quotes, pk=qid) if qid else None
+    if request.method == "GET":
+        if c.outcome != Case.Outcome.OPEN or c.requests.exclude(state=Support.State.DONE).exists():
+            return blocked(
+                request, c, "Cette affaire est clôturée ou a déjà une demande d’appui active."
+            )
+        if not source:
+            draft = c.quotes.filter(issued__isnull=True).first()
+            if draft:
+                return redirect("appui_devis", pk=c.pk, qid=draft.pk)
+
+    initial = {"operation": uuid.uuid4()}
+    if source:
+        initial["quote_revision"] = source.revision
+        verb = (
+            "Qualifier les points ouverts"
+            if source.snapshot["warnings"]
+            else "Vérifier le chiffrage"
+        )
+        initial["brief"] = f"{verb} pour la prestation « {source.snapshot['service']} »."
+    form = BriefForm(request.POST if request.method == "POST" else None, initial=initial)
+    if source:
+        form.fields["operation"].required = True
+        form.fields["quote_revision"].required = True
+
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             c = lock_case(request, pk)
-            if c.outcome != "open":
+            data = form.cleaned_data
+            operation = data["operation"]
+            prior = c.requests.filter(submission_id=operation).first() if operation else None
+            if prior:
+                if (
+                    prior.brief != data["brief"]
+                    or prior.due != data["due"]
+                    or prior.source_quote_id != qid
+                    or prior.handoff.get("revision") != data["quote_revision"]
+                ):
+                    return blocked(
+                        request, c, "Cette demande a déjà été transmise avec un autre contenu."
+                    )
+                return redirect("affaire", pk=pk)
+            if c.outcome != Case.Outcome.OPEN:
                 return blocked(request, c, "L’affaire est clôturée.")
-            existing = c.requests.exclude(state="done").first()
-            if not existing:
-                item = form.save(commit=False)
-                item.case = c
-                item.save()
-                log(request.user, "Demande d’appui soumise", c)
+            if c.requests.exclude(state=Support.State.DONE).exists():
+                if not operation and not source:
+                    return redirect("affaire", pk=pk)
+                return blocked(request, c, "Une demande d’appui est déjà active sur cette affaire.")
+            item = form.save(commit=False)
+            item.case = c
+            item.submission_id = operation
+            if source:
+                source.refresh_from_db()
+                if source.revision != data["quote_revision"]:
+                    return blocked(
+                        request,
+                        c,
+                        "Le chiffrage a changé. Vérifiez la nouvelle révision avant transmission.",
+                    )
+                item.source_quote = source
+                item.handoff = questionnaire_summary(source)
+            item.save()
+            log(request.user, "Demande d’appui soumise", c)
         return redirect("affaire", pk=pk)
     return show(
         request,
-        "form",
+        "support_form",
         nav="queue",
-        title="Demander un appui avant-vente",
-        sub=c.title,
-        form=form,
-        submit="Soumettre la demande",
         case=c,
+        form=form,
+        handoff=questionnaire_summary(source) if source else None,
     )
 
 
@@ -439,9 +506,15 @@ def quote_edit(request, pk):
     )
     initial["revision"] = draft.revision if draft else 0
     initial["draft_id"] = draft.pk if draft else None
-    form = QuoteForm(request.POST or None, initial=initial)
+    intent = request.POST.get("intent", "save")
+    partial = intent in ("draft", "handoff")
+    if intent == "handoff" and not sales(request.user):
+        raise PermissionDenied
+    form = QuoteForm(
+        request.POST if request.method == "POST" else None, initial=initial, partial=partial
+    )
     preview = None
-    simulate = request.method == "POST" and request.POST.get("intent") == "preview"
+    simulate = request.method == "POST" and intent == "preview"
     wants_json = simulate and request.headers.get("Accept") == "application/json"
     if simulate:
         if form.is_valid():
@@ -472,8 +545,9 @@ def quote_edit(request, pk):
                     "Un autre utilisateur a modifié le brouillon. Relis la dernière version avant de saisir à nouveau.",
                 )
             a = inputs(clean)
+            missing = [form.fields[name].label for name, value in a.items() if value is None]
             try:
-                snapshot = price(clean["service"], clean["valuation"], a)
+                snapshot = draft_snapshot(clean["service"], clean["valuation"], a, missing, partial)
             except ValidationError as e:
                 form.add_error("service", e)
             else:
@@ -491,6 +565,14 @@ def quote_edit(request, pk):
                     f"Chiffrage V{draft.number} enregistré · révision {draft.revision}",
                     c,
                 )
+                if intent == "handoff":
+                    if c.requests.exclude(state=Support.State.DONE).exists():
+                        messages.info(
+                            request,
+                            "Brouillon enregistré. Une demande d’appui est déjà active sur l’affaire.",
+                        )
+                        return redirect("affaire", pk=c.pk)
+                    return redirect("appui_devis", pk=c.pk, qid=draft.pk)
                 return redirect("devis", pk=c.pk, qid=draft.pk)
     return show(
         request,
@@ -500,6 +582,8 @@ def quote_edit(request, pk):
         form=form,
         draft=draft,
         preview=preview,
+        may_handoff=sales(request.user)
+        and not c.requests.exclude(state=Support.State.DONE).exists(),
         has_catalog=Service.objects.filter(active=True).exists(),
     )
 
@@ -510,6 +594,22 @@ def quote_view(request, pk, qid):
     q = get_object_or_404(Quote, case=c, pk=qid)
     u = request.user
     s = q.snapshot
+    permissions = {
+        "can_edit": can_edit(u, c) and not q.issued,
+        "can_ask": sales(u)
+        and c.outcome == "open"
+        and not c.requests.exclude(state="done").exists(),
+    }
+    if q.incomplete:
+        return show(
+            request,
+            "incomplete_quote",
+            nav="cases",
+            case=c,
+            quote=q,
+            summary=questionnaire_summary(q),
+            **permissions,
+        )
     return show(
         request,
         "quote",
@@ -525,9 +625,8 @@ def quote_view(request, pk, qid):
         warnings=s["warnings"],
         costs=s if u.read_cost else None,
         margin=s["margin"] if u.read_margin else None,
-        can_edit=can_edit(u, c) and not q.issued,
         can_issue=can_issue(u, c) and not q.issued and not s["warnings"],
-        can_ask=sales(u) and c.outcome == "open" and not c.requests.exclude(state="done").exists(),
+        **permissions,
     )
 
 
@@ -543,6 +642,8 @@ def issue(request, pk, qid):
         return redirect("devis", pk=c.pk, qid=q.pk)
     if str(q.revision) != request.POST.get("revision"):
         return blocked(request, c, "Le brouillon a été modifié. Vérifier la révision à remettre.")
+    if q.incomplete:
+        return blocked(request, c, "Complétez le questionnaire et recalculez le prix avant la remise.")
     if not q.service.active:
         return blocked(request, c, "La prestation a été retirée. Actualiser le brouillon.")
     try:

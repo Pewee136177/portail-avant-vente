@@ -60,9 +60,15 @@
   for (const [index, button] of steps.entries()) {
     button.addEventListener("click", () => showStep(index));
   }
+  function firstInvalid(scope, allowMissing = false) {
+    return [...scope.querySelectorAll("input:invalid, select:invalid")].find(field =>
+      !allowMissing || !field.hasAttribute("data-may-defer") || !field.validity.valueMissing || field.validity.badInput
+    );
+  }
+
   prev.addEventListener("click", () => showStep(current - 1));
   next.addEventListener("click", () => {
-    const invalid = panels[current].querySelector(":invalid");
+    const invalid = firstInvalid(panels[current], true);
     if (invalid) invalid.reportValidity();
     else showStep(current + 1);
   });
@@ -127,12 +133,13 @@
   showStep(Math.max(0, errorIndex), false);
   form.addEventListener("input", () => { dirty = true; schedule(); });
   form.addEventListener("submit", event => {
-    const invalid = form.querySelector("input:invalid, select:invalid");
+    const partial = Boolean(event.submitter?.formNoValidate);
+    const invalid = firstInvalid(form, partial);
     if (invalid) {
       event.preventDefault();
       showStep(panels.indexOf(invalid.closest("[data-panel]")));
       invalid.reportValidity();
-    } else if (current < panels.length - 1) {
+    } else if (!partial && current < panels.length - 1) {
       event.preventDefault();
       showStep(current + 1);
     } else {

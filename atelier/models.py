@@ -157,6 +157,11 @@ class Support(models.Model):
     case = models.ForeignKey(Case, on_delete=models.PROTECT, related_name="requests")
     brief = models.TextField("Besoin et livrable attendu", max_length=2500)
     due = models.DateField("Date souhaitée", null=True, blank=True)
+    source_quote = models.ForeignKey(
+        "Quote", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    handoff = models.JSONField(default=dict, blank=True)
+    submission_id = models.UUIDField(null=True, editable=False)
     state = models.CharField(max_length=10, choices=State.choices, default=State.QUEUED)
     assignee = models.ForeignKey(
         User, on_delete=models.PROTECT, null=True, blank=True, related_name="assignments"
@@ -169,7 +174,8 @@ class Support(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["case"], condition=~Q(state="done"), name="av_one_active_request"
-            )
+            ),
+            models.UniqueConstraint(fields=["case", "submission_id"], name="av_support_submission"),
         ]
 
 
@@ -208,6 +214,10 @@ class Quote(models.Model):
     issued = models.DateTimeField(null=True, blank=True)
     issued_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True)
     pdf = models.BinaryField(null=True, editable=False)
+
+    @property
+    def incomplete(self):
+        return self.snapshot.get("status") == "incomplete"
 
     class Meta:
         constraints = [

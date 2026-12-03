@@ -268,6 +268,23 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: #cc998a; }
 .login-panel > p { margin: 5px 0 25px; color: var(--secondary); }
 .login-panel form > button { width: 100%; margin-top: 22px; }
 
+.draft-actions { padding-top: 16px; margin-top: 22px; border-top: 1px solid var(--line); }
+.draft-actions > p, .form-intro { color: var(--secondary); font-size: .9rem; }
+.draft-actions .actions { margin-top: 10px; }
+.form-intro { margin-bottom: 18px; }
+.question-summary { padding: 16px 19px; }
+.form-panel .question-summary, .handoff-detail .question-summary { padding-inline: 0; }
+.question-summary .brief-facts, .question-summary .brief-answers { margin-top: 0; }
+.question-summary .brief-facts > div:first-child { border-top: 0; }
+.question-summary h3 { margin: 18px 0 7px; font-size: .98rem; }
+.question-summary dd { overflow-wrap: anywhere; min-width: 0; }
+.open-points { padding-left: 20px; margin: 0; color: #e2c6af; font-size: .9rem; }
+.open-points li + li { margin-top: 4px; }
+.handoff-detail { border-top: 1px solid var(--line); margin-top: 15px; padding-top: 12px; }
+.handoff-detail summary { color: var(--accent); cursor: pointer; font-size: .9rem; }
+.handoff-detail > p { margin-top: 12px; }
+.past-handoff { margin: 0; padding: 14px 19px; }
+
 @media (max-width: 1150px) {
   :root { --rail: 210px; }
   .portfolio-table th, .portfolio-table td { padding-left: 9px; padding-right: 9px; }

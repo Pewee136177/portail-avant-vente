@@ -36,6 +36,13 @@
       <button name="intent" value="preview" class="secondary" data-simulate>Simuler</button>
       <button name="intent" value="save" data-save>{% icon 'floppy-disk' %}Enregistrer le chiffrage</button>
     </div>
+    <div class="draft-actions">
+      <p>Choisissez la prestation et la date du barème. Pour les autres réponses, laissez les quantités inconnues vides ou sélectionnez « À confirmer ».</p>
+      <div class="actions">
+        <button class="secondary" name="intent" value="draft" formnovalidate>{% icon 'floppy-disk' %}Garder en brouillon</button>
+        {% if may_handoff %}<button class="secondary" name="intent" value="handoff" formnovalidate>{% icon 'lifebuoy' %}Préparer une demande d’appui</button>{% endif %}
+      </div>
+    </div>
   </form>
   <aside class="card preview" aria-labelledby="titre-simulation">
     <div class="card-head"><h2 id="titre-simulation" tabindex="-1">{% icon 'calculator' %}Simulation HT</h2></div>

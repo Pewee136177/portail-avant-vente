@@ -29,6 +29,7 @@ urlpatterns = [
     path("catalogue/", v.catalog, name="catalogue"),
     path("affaires/<uuid:pk>/chiffrer/", v.quote_edit, name="chiffrer"),
     path("affaires/<uuid:pk>/devis/<uuid:qid>/", v.quote_view, name="devis"),
+    path("affaires/<uuid:pk>/devis/<uuid:qid>/appui/", v.ask, name="appui_devis"),
     path("affaires/<uuid:pk>/devis/<uuid:qid>/remettre/", v.issue, name="remettre"),
     path("affaires/<uuid:pk>/devis/<uuid:qid>/document/", v.download, name="pdf"),
     path("administration/", a.console, name="administration"),

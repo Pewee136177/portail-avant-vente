@@ -73,9 +73,11 @@ L’administrateur peut aussi publier une **majoration simple**. Pour une base i
 
 ## Tester le travail avant-vente
 
-1. Depuis la fiche affaire ou le brouillon, le commercial choisit **Demander un appui** et décrit le livrable. L’affaire peut exister sans chiffrage.
+Pour essayer le passage de relais, choisir la prestation et la date du barème, puis laisser le nombre d’équipements vide. **Garder en brouillon** conserve les réponses pour une reprise ultérieure. Le montant HT dépend des données manquantes et l’écran affiche **À établir**.
+
+1. Depuis n’importe quelle étape, le commercial choisit **Préparer une demande d’appui**. Il vérifie la synthèse, précise le livrable et éventuellement la date souhaitée, puis clique sur **Soumettre la demande**. La fiche affaire permet aussi de solliciter un appui sur une affaire sans chiffrage.
 2. Le manager ouvre **Demandes AV**, choisit un dossier et affecte un avant-vente de son équipe.
-3. L’avant-vente démarre l’étude, enregistre par exemple **45 minutes** de cadrage, peut mettre la demande en attente avec motif, puis la reprendre et saisir le libellé du livrable.
+3. L’avant-vente consulte le **Questionnaire transmis** sur la fiche. Il peut rouvrir le chiffrage, confirmer la quantité et enregistrer le prix. Les réponses et les points ouverts transmis avec la demande restent consultables après ses modifications et la livraison de l’étude. Il démarre l’étude, enregistre par exemple **45 minutes** de cadrage, peut mettre la demande en attente avec motif, puis la reprendre et saisir le libellé du livrable.
 4. Le commercial enregistre la remise d’une offre complète et télécharge la proposition PDF. Cette action date la remise et conserve le fichier. L’envoi au client reste manuel.
 5. La direction retrouve le dossier, le montant de la dernière offre remise et l’activité déclarée. Une seconde remise de la même affaire remplace la première dans le montant consolidé. Les heures de pilotage vendues n’alimentent pas le temps AV réalisé.
 
@@ -110,7 +112,7 @@ Pour changer le port du serveur, modifier `AV_PORT` dans `.env` et relancer `doc
 ## Contenu technique et limites du lot
 
 - **Pile.** Django 5.2, Python 3.13 dans le conteneur, PostgreSQL 17, Gunicorn, HTML rendu côté serveur, JavaScript local pour la simulation, WhiteNoise pour les actifs statiques et ReportLab pour les PDF.
-- **Organisation.** `atelier/models.py` et `atelier/migrations/` portent le modèle et la migration initiale. `pricing.py` est le moteur décimal indépendant. `services.py` résout les publications, `access.py` applique les périmètres, `administration.py` porte la console et `documents.py` produit le fichier client.
+- **Organisation.** `atelier/models.py` et `atelier/migrations/` portent le modèle et les migrations du portail. `pricing.py` est le moteur décimal indépendant. `services.py` résout les publications, `access.py` applique les périmètres, `administration.py` porte la console et `documents.py` produit le fichier client.
 - **Cohérence.** La remise vérifie les droits, la version, les tarifs encore applicables et le contenu du brouillon. Une transaction verrouille l’affaire et la version et fige le PDF. Les formulaires refusent une révision périmée. L’historique des remises et le journal ont des audiences distinctes.
 - **Périmètre livré.** Questionnaire de déploiement, chiffrage ponctuel en euros HT, offre globale par affaire, un pilote par étude et une équipe par compte. Toutes les prestations configurées utilisent cette famille de questionnaire.
 - **Évolutions du cahier des charges.** SSO et MFA d’entreprise, CRM et ERP, imports Excel de masse, catalogue multi-familles avec éditeur de questions, P&L BUILD/RUN pluriannuel, variantes par lot, frais de structure, workflow d’approbation, pièces jointes libres et notifications différées relèvent des lots suivants. Le prototype utilise des comptes locaux, une génération PDF synchrone et des rôles PostgreSQL distincts pour le serveur web et les migrations.

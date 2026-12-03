@@ -15,7 +15,7 @@
         {% elif c.outcome != 'open' %}<span class="badge {{ c.outcome }}">{{ c.get_outcome_display }}</span>
         {% else %}<span class="badge">Sans appui</span>{% endif %}
       </td>
-      <td data-label="Prochaine étape">{% include 'atelier/case_step.html' with outcome=c.outcome support=r version=c.last_version issued=c.last_issued only %}</td>
+      <td data-label="Prochaine étape">{% include 'atelier/case_step.html' with outcome=c.outcome support=r version=c.last_version issued=c.last_issued price=c.last_price only %}</td>
       <td data-label="Échéance AV" class="deadline">{% if r.due %}<time datetime="{{ r.due|date:'Y-m-d' }}">{{ r.due|date:"j b Y" }}</time>{% else %}<span class="muted">{% if r %}À convenir{% else %}Sans échéance{% endif %}</span>{% endif %}</td>
       <td data-label="Montant HT" class="money">{% if c.last_version %}<strong>{{ c.last_price|euro }}</strong><small>{% if c.last_issued %}Remis{% else %}Brouillon{% endif %} · V{{ c.last_version }}</small>{% else %}<span class="muted">À chiffrer</span>{% endif %}</td>
     </tr>
