@@ -1,1 +1,31 @@
-{% extends 'atelier/base.html' %}{% load atelier_ui %}{% block title %}Catalogue{% endblock %}{% block content %}<header class="pagehead"><div><h1>Catalogue des prestations</h1><p>Tarifs de vente publiés au {% now "d/m/Y" %}.</p></div>{% if user.manages_catalog %}<a class="button" href="{% url 'admin_catalogue' %}">Gérer le catalogue</a>{% endif %}</header><div class="catalog-grid">{% for s in items %}<article class="card catalog-item"><span class="tag">{{ s.code }}</span><h2>{{ s.name }}</h2><p>{{ s.description }}</p><div class="catalog-foot">{% if s.unit_price != None %}<strong>{{ s.unit_price|euro }} <small>HT / équipement</small></strong>{% else %}<span class="badge wait">Tarif à publier</span>{% endif %}{% if may_create %}<a href="{% url 'nouvelle_affaire' %}">Ouvrir une affaire →</a>{% endif %}</div></article>{% empty %}<div class="card empty">Aucune prestation active. Le référent catalogue peut en publier une.</div>{% endfor %}</div>{% endblock %}
+{% extends 'atelier/base.html' %}{% load atelier_ui %}
+{% block title %}Catalogue{% endblock %}
+{% block content %}
+<header class="pagehead">
+  <div><h1>Catalogue des prestations</h1><p>Tarifs de vente publiés au {% now "d/m/Y" %}.</p></div>
+  {% if user.manages_catalog %}<a class="button" href="{% url 'admin_catalogue' %}">{% icon 'gear-six' %}Gérer le catalogue</a>{% endif %}
+</header>
+<form class="filters" method="get" role="search" aria-label="Recherche dans le catalogue">
+  <div><label for="catalog-q">Rechercher une prestation</label>
+    <input id="catalog-q" name="q" type="search" maxlength="100" value="{{ catalog_search }}" placeholder="Référence ou mot-clé">
+  </div>
+  <button class="secondary">{% icon 'magnifying-glass' %}Rechercher</button>
+  {% if catalog_search %}<a class="quiet-link" href="{% url 'catalogue' %}">Effacer la recherche</a>{% endif %}
+</form>
+<div class="catalog-grid">
+  {% for s in rows %}
+    <article class="card catalog-item">
+      <span class="tag">{{ s.code }}</span><h2>{{ s.name }}</h2><p>{{ s.description }}</p>
+      {% if s.customer_questions %}<details class="handoff-detail"><summary>À demander au client</summary><p>{{ s.customer_questions|linebreaksbr }}</p></details>{% endif %}
+      <div class="catalog-foot">
+        {% if s.unit_price != None %}<strong>{{ s.unit_price|euro }} <small>HT / équipement</small></strong>
+        {% else %}<span class="badge wait">Tarif à publier</span>{% endif %}
+        {% if may_create %}<a class="button compact" href="{% url 'affaires' %}?action=chiffrer&amp;prestation={{ s.pk }}">{% icon 'calculator' %}Chiffrer cette prestation</a>{% endif %}
+      </div>
+    </article>
+  {% empty %}
+    <div class="card empty">{% if catalog_search %}Aucune prestation ne correspond à cette recherche.{% else %}Aucune prestation active. Le référent catalogue peut en publier une.{% endif %}</div>
+  {% endfor %}
+</div>
+{% include 'atelier/pager.html' %}
+{% endblock %}

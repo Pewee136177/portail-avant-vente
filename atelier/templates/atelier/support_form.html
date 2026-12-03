@@ -1,0 +1,20 @@
+{% extends 'atelier/base.html' %}{% load atelier_ui %}
+{% block title %}Demander un appui avant-vente{% endblock %}
+{% block content %}
+<a class="back" href="{% url 'affaire' case.pk %}">{% icon 'arrow-left' %}{{ case.client }}</a>
+<header class="pagehead">
+  <div><h1>Demander un appui avant-vente</h1><p>{{ case.title }} · {{ case.ref }}</p></div>
+</header>
+<div {% if handoff %}class="twocol"{% endif %}>
+  <form method="post" class="card form-panel">
+    {% csrf_token %}
+    {% if handoff %}<p class="form-intro">L’avant-vente recevra les réponses et les points à confirmer affichés sur cette page. Précisez le livrable que vous attendez.</p>{% endif %}
+    {% include 'atelier/fields.html' %}
+    <div class="actions"><button>{% icon 'lifebuoy' %}Soumettre la demande</button></div>
+  </form>
+  {% if handoff %}<aside class="card">
+    <div class="card-head"><h2>Questionnaire joint à la demande</h2></div>
+    {% include 'atelier/questionnaire_summary.html' with summary=handoff only %}
+  </aside>{% endif %}
+</div>
+{% endblock %}

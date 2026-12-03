@@ -1,3 +1,4 @@
+from datetime import timedelta
 from threading import Barrier, Thread
 from unittest import skipUnless
 from django.core.management import call_command
@@ -277,6 +278,45 @@ class PortalTests(TestCase):
         home = self.client.get(reverse("accueil"))
         self.assertContains(home, "1 070,00")
         self.assertNotContains(home, "2 070,00")
+
+    def test_portfolio_filters_apply_to_visible_open_cases_and_active_support(self):
+        today = timezone.localdate()
+        partner = User.objects.create_user(username="autre", role="sales", team=self.case.team)
+        other = Case.objects.create(client="Autre client", title="Autre dossier", owner=partner, team=self.case.team)
+        self.case.requests.create(state="done", due=today)
+        self.case.requests.create(state="queued", due=today + timedelta(days=10))
+        other.requests.create(state="wait", assignee=self.persons["engineer"], due=today + timedelta(days=11))
+        for key in ("all", "upcoming", "unassigned"):
+            page = self.client.get(reverse("accueil"), {"filtre": key})
+            self.assertEqual(list(page.context["rows"]), [self.case])
+            self.assertEqual([n for _, _, n in page.context["filters"]], [1, 1, 1, 0])
+        self.client.force_login(self.persons["manager"])
+        page = self.client.get(reverse("accueil"), {"filtre": "waiting"})
+        self.assertEqual(list(page.context["rows"]), [other])
+        self.assertEqual([n for _, _, n in page.context["filters"]], [2, 1, 1, 1])
+        self.client.force_login(self.persons["engineer"])
+        page = self.client.get(reverse("accueil"), {"filtre": "upcoming"})
+        self.assertEqual(list(page.context["rows"]), [self.case])
+
+    def test_sales_shortcuts_select_only_eligible_cases(self):
+        cases_url = reverse("affaires")
+        self.assertContains(self.client.get(cases_url, {"action": "chiffrer"}), self.path("chiffrer"))
+        self.assertContains(self.client.get(cases_url, {"action": "appui"}), self.path("appui"))
+        self.case.requests.create(state="queued")
+        selection = self.client.get(cases_url, {"action": "appui", "etat": "won"})
+        self.assertNotContains(selection, self.case.title)
+        self.assertContains(self.client.get(cases_url, {"action": "chiffrer"}), self.path("chiffrer"))
+        self.client.force_login(self.persons["director"])
+        selection = self.client.get(cases_url, {"action": "chiffrer"})
+        self.assertNotContains(selection, self.path("chiffrer"))
+        self.assertContains(selection, self.path("affaire"))
+
+    def test_new_case_continues_to_selected_workflow(self):
+        for action in ("appui", "chiffrer", "inconnu"):
+            case_id = uuid.uuid4()
+            params = {"operation": case_id, "client": "Client", "title": "Pilote"}
+            response = self.client.post(reverse("nouvelle_affaire") + "?action=" + action, params)
+            self.assertRedirects(response, reverse("affaire" if action == "inconnu" else action, args=[case_id]))
 
     def test_admin_users_catalog_and_no_self_lockout(self):
         admin = self.persons["admin"]

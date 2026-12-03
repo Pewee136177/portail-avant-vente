@@ -2,7 +2,7 @@ from decimal import Decimal
 from django.utils import timezone
 from django.core.exceptions import ValidationError
 from .models import Tariff, FeeRate, Event
-from .pricing import calculate
+from .pricing import ANSWER_FIELDS, calculate, scope_warnings
 
 
 def log(user, label, case=None):
@@ -19,19 +19,13 @@ def published(service, day=None):
 
 
 def inputs(cleaned):
-    fields = (
-        "units",
-        "outsourced",
-        "sites",
-        "visits",
-        "pilot",
-        "hours",
-        "supplies",
-        "travel",
-        "schedule",
-        "acceptance",
-    )
-    return {k: str(cleaned[k]) if isinstance(cleaned[k], Decimal) else cleaned[k] for k in fields}
+    values = {}
+    for key in ANSWER_FIELDS:
+        value = cleaned[key]
+        if isinstance(value, Decimal):
+            value = str(value)
+        values[key] = None if value == "" else value
+    return values
 
 
 def price(service, day, answers):
@@ -79,3 +73,22 @@ def price(service, day, answers):
                 "source": rate.source,
             }
     return calculate(answers, values, rates)
+
+
+def draft_snapshot(service, day, answers, missing, allow_unpriced):
+    if not missing:
+        try:
+            return price(service, day, answers)
+        except ValidationError as error:
+            if not allow_unpriced:
+                raise
+            points = list(error.messages)
+    else:
+        points = [f"{label} · à confirmer" for label in missing]
+    return {
+        "status": "incomplete",
+        "service": service.name,
+        "reference": service.code,
+        "price": None,
+        "warnings": points + scope_warnings(answers),
+    }

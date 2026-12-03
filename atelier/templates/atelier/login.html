@@ -1,3 +1,13 @@
-{% extends 'atelier/base.html' %}{% block title %}Connexion{% endblock %}{% block content %}
-<div class="login-panel"><div class="login-identity"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Atelier <b>AV</b></div><div class="motif" aria-hidden="true"><i></i><i></i><i></i></div><div><h1>Portail<br>avant-vente</h1><p>Affaires, études et chiffrages.</p></div></div>
-<section class="login-form"><h2>Connexion</h2><p>Utilisez votre compte du portail.</p><form method="post">{% csrf_token %}{% include 'atelier/fields.html' %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}<button>Se connecter <span aria-hidden="true">→</span></button></form></section></div>{% endblock %}
+{% extends 'atelier/base.html' %}{% load atelier_ui %}
+{% block title %}Connexion{% endblock %}
+{% block content %}
+<section class="login-panel">
+  <div class="brand"><span class="mark">{% icon 'compass-tool' %}</span>Portail avant-vente</div>
+  <h1>Connexion</h1>
+  <p>Accédez à votre espace avant-vente.</p>
+  <form method="post">{% csrf_token %}{% include 'atelier/fields.html' %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button>Se connecter {% icon 'arrow-right' %}</button>
+  </form>
+</section>
+{% endblock %}

@@ -6,14 +6,38 @@ CENT = Decimal("0.01")
 ZERO = Decimal(0)
 HUNDRED = Decimal(100)
 
+ANSWER_FIELDS = (
+    "units",
+    "outsourced",
+    "sites",
+    "visits",
+    "pilot",
+    "hours",
+    "supplies",
+    "travel",
+    "schedule",
+    "acceptance",
+)
+
 
 def money(value):
     return str(Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP))
 
 
+def scope_warnings(answers):
+    warnings = []
+    if answers.get("schedule") == "special":
+        warnings.append(
+            "Les horaires ou les accès sortent du tarif standard. Un avant-vente doit qualifier le besoin avant remise."
+        )
+    if answers.get("acceptance") == "unknown":
+        warnings.append("La responsabilité de la recette reste à confirmer.")
+    return warnings
+
+
 def calculate(answers, tariff, rates):
     internal = {}
-    components, sales, issues, warnings = [], [], [], []
+    components, sales, issues = [], [], []
 
     def component(label, qty, unit, cost_key, nature, trade=None):
         qty = Decimal(qty)
@@ -63,12 +87,6 @@ def calculate(answers, tariff, rates):
     if answers["travel"] == "extra":
         component("Déplacements", answers["visits"], "visite", "travel", "déplacement")
         sale("Déplacements sur site", answers["visits"], "visite", "sell_travel")
-    if answers["schedule"] == "special":
-        warnings.append(
-            "Les horaires ou les accès sortent du tarif standard. Un avant-vente doit qualifier le besoin avant remise."
-        )
-    if answers["acceptance"] == "unknown":
-        warnings.append("La responsabilité de la recette reste à confirmer.")
     fees = []
     fee_total = ZERO
     for trade, basis in sorted(internal.items()):
@@ -131,7 +149,7 @@ def calculate(answers, tariff, rates):
         "cost": None if issues else money(full_cost),
         "price": money(total),
         "margin": None if issues else money(total - full_cost),
-        "warnings": list(dict.fromkeys(warnings + issues)),
+        "warnings": list(dict.fromkeys(scope_warnings(answers) + issues)),
         "demo": tariff["source"].startswith("Démonstration")
         or any(r and r["source"].startswith("Démonstration") for r in rates.values()),
     }

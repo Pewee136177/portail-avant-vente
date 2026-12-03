@@ -1,19 +1,22 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction, connection
-from django.db.models import Sum, Q, OuterRef, Subquery
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Subquery, Sum
 from django.db.utils import DatabaseError
 from django.http import HttpResponse, JsonResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST, require_GET, require_http_methods
 from .access import visible_cases, sales, manager, assigned, can_edit, can_issue, guard
 from .models import Case, Support, Activity, Quote, Service, User, Tariff
 from .forms import CaseForm, BriefForm, ActivityForm, QuoteForm
-from .services import log, inputs, price
+from .services import draft_snapshot, inputs, log, price
 from .documents import render_offer
 
 
@@ -48,6 +51,23 @@ def health(request):
     return JsonResponse({"service": "disponible"})
 
 
+def portfolio_rows(cases):
+    active = Support.objects.exclude(state=Support.State.DONE).select_related("assignee").defer("handoff")
+    last_offer = Quote.objects.filter(case_id=OuterRef("pk")).order_by("-number")
+    return cases.select_related("owner").prefetch_related(
+        Prefetch("requests", queryset=active, to_attr="active_support")
+    ).annotate(
+        last_price=Subquery(last_offer.values("snapshot__price")[:1]),
+        last_version=Subquery(last_offer.values("number")[:1]),
+        last_issued=Subquery(last_offer.values("issued")[:1]),
+    )
+
+
+def case_action(request):
+    action = request.GET.get("action")
+    return action if sales(request.user) and action in ("appui", "chiffrer") else ""
+
+
 @login_required
 def home(request):
     u = request.user
@@ -66,34 +86,79 @@ def home(request):
         (Decimal(v) for v in closed_quotes.values_list("snapshot__price", flat=True)), Decimal(0)
     )
     activities = Activity.objects.filter(case__in=cases)
+    today = timezone.localdate()
+    active = Support.objects.filter(case_id=OuterRef("pk")).exclude(state=Support.State.DONE)
+    portfolio = cases.filter(outcome=Case.Outcome.OPEN).annotate(
+        unassigned=Exists(active.filter(assignee__isnull=True)),
+        upcoming=Exists(active.filter(due__range=(today, today + timedelta(days=10)))),
+        waiting=Exists(active.filter(state=Support.State.WAIT)),
+    )
+    counts = portfolio.aggregate(
+        all=Count("pk", distinct=True),
+        upcoming_count=Count("pk", filter=Q(upcoming=True), distinct=True),
+        unassigned_count=Count("pk", filter=Q(unassigned=True), distinct=True),
+        waiting_count=Count("pk", filter=Q(waiting=True), distinct=True),
+    )
+    filters = [
+        ("all", "Toutes", counts["all"]),
+        ("upcoming", "À rendre sous 10 jours", counts["upcoming_count"]),
+        ("unassigned", "À affecter", counts["unassigned_count"]),
+        ("waiting", "En attente", counts["waiting_count"]),
+    ]
+    selected = request.GET.get("filtre", "all")
+    if selected in ("upcoming", "unassigned", "waiting"):
+        portfolio = portfolio.filter(**{selected: True})
+    else:
+        selected = "all"
     return show(
         request,
         "home",
         nav="home",
-        open_count=cases.filter(outcome="open").count(),
+        open_count=counts["all"],
         studies_count=studies.count(),
         hours=Decimal(activities.aggregate(s=Sum("minutes"))["s"] or 0) / 60,
         volume=volume,
-        recent=cases.select_related("owner").order_by("-created")[:6],
-        queue=studies.select_related("case", "assignee").order_by("created")[:5],
+        rows=page(request, portfolio_rows(portfolio).order_by("-unassigned", "-created", "pk")),
+        filters=filters,
+        selected=selected,
+        today=today,
+        is_manager=manager(u),
         may_create=sales(u),
     )
 
 
+def catalog_selection(request):
+    value = request.GET.get("prestation")
+    if value is None:
+        return None
+    if not value.isascii() or not value.isdigit() or len(value) > 19:
+        raise Http404("Prestation introuvable.")
+    return get_object_or_404(Service, pk=int(value), active=True)
+
+
 @login_required
 def cases_view(request):
-    rows = visible_cases(request.user).select_related("owner")
+    rows = visible_cases(request.user)
+    action = case_action(request)
+    selection = catalog_selection(request) if action == "chiffrer" else None
+    if action:
+        rows = rows.filter(outcome=Case.Outcome.OPEN, owner=request.user)
+        if action == "appui":
+            active = Support.objects.filter(case_id=OuterRef("pk")).exclude(state=Support.State.DONE)
+            rows = rows.filter(~Exists(active))
     search = request.GET.get("q", "").strip()[:100]
     status = request.GET.get("etat", "")
     if search:
         rows = rows.filter(Q(client__icontains=search) | Q(title__icontains=search))
-    if status in Case.Outcome.values:
+    if not action and status in Case.Outcome.values:
         rows = rows.filter(outcome=status)
     return show(
         request,
         "cases",
         nav="cases",
-        rows=page(request, rows.order_by("-created")),
+        rows=page(request, portfolio_rows(rows).order_by("-created", "pk")),
+        action=action,
+        selection=selection,
         q=search,
         status=status,
         states=Case.Outcome.choices,
@@ -104,6 +169,8 @@ def cases_view(request):
 @guard(sales)
 @require_http_methods(["GET", "POST"])
 def new_case(request):
+    action = case_action(request)
+    selection = catalog_selection(request) if action == "chiffrer" else None
     form = CaseForm(request.POST or None, initial={"operation": uuid.uuid4()})
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
@@ -127,12 +194,19 @@ def new_case(request):
                 )
             if created:
                 log(request.user, "Affaire ouverte", obj)
-        return redirect("affaire", pk=obj.pk)
+        if selection:
+            return redirect(reverse("chiffrer", args=[obj.pk], query={"prestation": selection.pk}))
+        return redirect(action or "affaire", pk=obj.pk)
+    chooser = {"action": action}
+    if selection:
+        chooser["prestation"] = selection.pk
     return show(
         request,
         "form",
         nav="cases",
         title="Nouvelle affaire",
+        sub=str(selection) if selection else "",
+        back_url=reverse("affaires", query=chooser) if action else None,
         form=form,
         submit="Créer l’affaire",
         back="affaires",
@@ -144,9 +218,11 @@ def case_detail(request, pk):
     c = case_for(request, pk)
     u = request.user
     quotes = c.quotes.order_by("-number")
-    current = c.requests.exclude(state="done").select_related("assignee").first()
+    current = c.requests.exclude(state="done").select_related("assignee", "estimated_by").first()
     individual = manager(u) or u.role == User.Role.ENGINEER
+    may_read_estimate = manager(u) or bool(current and current.assignee_id == u.pk)
     can_work = (manager(u) or assigned(u, c)) and c.outcome == "open"
+    events = c.events.all() if may_read_estimate else c.events.filter(internal_activity=False)
     return show(
         request,
         "case",
@@ -154,9 +230,12 @@ def case_detail(request, pk):
         case=c,
         quotes=quotes,
         current=current,
+        delivered_handoffs=c.requests.filter(state=Support.State.DONE, source_quote__isnull=False)
+        .order_by("-created", "-pk"),
         can_edit=can_edit(u, c),
         can_ask=sales(u) and c.owner_id == u.pk and c.outcome == "open" and not current,
         can_work=can_work,
+        may_read_estimate=may_read_estimate,
         may_assign=manager(u),
         can_transition=can_work and bool(current),
         engineers=User.objects.filter(
@@ -169,7 +248,7 @@ def case_detail(request, pk):
         if individual
         else [],
         minutes=c.activities.aggregate(m=Sum("minutes"))["m"] or 0,
-        events=c.events.order_by("-happened")[:16],
+        events=events.order_by("-happened", "-pk")[:16],
         can_outcome=u.pk == c.owner_id or manager(u),
         outcomes=Case.Outcome.choices,
     )
@@ -195,34 +274,98 @@ def queue(request):
     )
 
 
+def questionnaire_summary(quote):
+    snapshot = quote.snapshot
+    return {
+        "number": quote.number,
+        "revision": quote.revision,
+        "service": snapshot["service"],
+        "reference": snapshot["reference"],
+        "valuation": quote.valuation.strftime("%d/%m/%Y"),
+        "answers": QuoteForm.answer_rows(quote.answers),
+        "warnings": snapshot["warnings"],
+        "price": snapshot["price"],
+        "demo": snapshot.get("demo", False),
+    }
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
-def ask(request, pk):
+def ask(request, pk, qid=None):
     c = case_for(request, pk)
     if not sales(request.user) or c.owner_id != request.user.pk:
         raise PermissionDenied
-    form = BriefForm(request.POST or None)
+    source = get_object_or_404(c.quotes, pk=qid) if qid else None
+    if request.method == "GET":
+        if c.outcome != Case.Outcome.OPEN or c.requests.exclude(state=Support.State.DONE).exists():
+            return blocked(
+                request, c, "Cette affaire est clôturée ou a déjà une demande d’appui active."
+            )
+        if not source:
+            draft = c.quotes.filter(issued__isnull=True).first()
+            if draft:
+                return redirect("appui_devis", pk=c.pk, qid=draft.pk)
+
+    initial = {"operation": uuid.uuid4()}
+    if source:
+        initial["quote_revision"] = source.revision
+        verb = (
+            "Qualifier les points ouverts"
+            if source.snapshot["warnings"]
+            else "Vérifier le chiffrage"
+        )
+        initial["brief"] = f"{verb} pour la prestation « {source.snapshot['service']} »."
+    form = BriefForm(request.POST if request.method == "POST" else None, initial=initial)
+    if source:
+        form.fields["operation"].required = True
+        form.fields["quote_revision"].required = True
+
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             c = lock_case(request, pk)
-            if c.outcome != "open":
+            data = form.cleaned_data
+            operation = data["operation"]
+            prior = c.requests.filter(submission_id=operation).first() if operation else None
+            if prior:
+                if (
+                    prior.brief != data["brief"]
+                    or prior.due != data["due"]
+                    or prior.source_quote_id != qid
+                    or prior.handoff.get("revision") != data["quote_revision"]
+                ):
+                    return blocked(
+                        request, c, "Cette demande a déjà été transmise avec un autre contenu."
+                    )
+                return redirect("affaire", pk=pk)
+            if c.outcome != Case.Outcome.OPEN:
                 return blocked(request, c, "L’affaire est clôturée.")
-            existing = c.requests.exclude(state="done").first()
-            if not existing:
-                item = form.save(commit=False)
-                item.case = c
-                item.save()
-                log(request.user, "Demande d’appui soumise", c)
+            if c.requests.exclude(state=Support.State.DONE).exists():
+                if not operation and not source:
+                    return redirect("affaire", pk=pk)
+                return blocked(request, c, "Une demande d’appui est déjà active sur cette affaire.")
+            item = form.save(commit=False)
+            item.case = c
+            item.submission_id = operation
+            if source:
+                source.refresh_from_db()
+                if source.revision != data["quote_revision"]:
+                    return blocked(
+                        request,
+                        c,
+                        "Le chiffrage a changé. Vérifiez la nouvelle révision avant transmission.",
+                    )
+                item.source_quote = source
+                item.handoff = questionnaire_summary(source)
+            item.save()
+            log(request.user, "Demande d’appui soumise", c)
         return redirect("affaire", pk=pk)
     return show(
         request,
-        "form",
+        "support_form",
         nav="queue",
-        title="Demander un appui avant-vente",
-        sub=c.title,
-        form=form,
-        submit="Soumettre la demande",
         case=c,
+        form=form,
+        handoff=questionnaire_summary(source) if source else None,
     )
 
 
@@ -363,9 +506,18 @@ def catalog(request):
             unit_price=Subquery(latest.values("sell_unit")[:1]),
             available_since=Subquery(latest.values("since")[:1]),
         )
-        .order_by("name")
+        .order_by("name", "pk")
     )
-    return show(request, "catalog", nav="catalog", items=services, may_create=sales(request.user))
+    search = request.GET.get("q", "").strip()[:100]
+    for term in search.split():
+        services = services.filter(
+            Q(code__icontains=term) | Q(name__icontains=term)
+            | Q(description__icontains=term) | Q(search_terms__icontains=term)
+        )
+    return show(
+        request, "catalog", nav="catalog", rows=page(request, services),
+        catalog_search=search, may_create=sales(request.user),
+    )
 
 
 @login_required
@@ -374,8 +526,11 @@ def quote_edit(request, pk):
     c = case_for(request, pk)
     if not can_edit(request.user, c):
         raise PermissionDenied
-    draft = c.quotes.filter(issued__isnull=True).first()
+    selection = catalog_selection(request) if request.method == "GET" and sales(request.user) else None
+    draft = c.quotes.filter(issued__isnull=True).select_related("service").first()
     prior = draft or c.quotes.order_by("-number").first()
+    if selection and not draft and prior and prior.service_id != selection.pk:
+        prior = None
     initial = (
         dict(
             prior.answers,
@@ -385,11 +540,19 @@ def quote_edit(request, pk):
         if prior
         else {}
     )
+    if selection and not draft:
+        initial["service"] = selection.pk
     initial["revision"] = draft.revision if draft else 0
     initial["draft_id"] = draft.pk if draft else None
-    form = QuoteForm(request.POST or None, initial=initial)
+    intent = request.POST.get("intent", "save")
+    partial = intent in ("draft", "handoff")
+    if intent == "handoff" and not sales(request.user):
+        raise PermissionDenied
+    form = QuoteForm(
+        request.POST if request.method == "POST" else None, initial=initial, partial=partial
+    )
     preview = None
-    simulate = request.method == "POST" and request.POST.get("intent") == "preview"
+    simulate = request.method == "POST" and intent == "preview"
     wants_json = simulate and request.headers.get("Accept") == "application/json"
     if simulate:
         if form.is_valid():
@@ -420,8 +583,9 @@ def quote_edit(request, pk):
                     "Un autre utilisateur a modifié le brouillon. Relis la dernière version avant de saisir à nouveau.",
                 )
             a = inputs(clean)
+            missing = [form.fields[name].label for name, value in a.items() if value is None]
             try:
-                snapshot = price(clean["service"], clean["valuation"], a)
+                snapshot = draft_snapshot(clean["service"], clean["valuation"], a, missing, partial)
             except ValidationError as e:
                 form.add_error("service", e)
             else:
@@ -439,6 +603,14 @@ def quote_edit(request, pk):
                     f"Chiffrage V{draft.number} enregistré · révision {draft.revision}",
                     c,
                 )
+                if intent == "handoff":
+                    if c.requests.exclude(state=Support.State.DONE).exists():
+                        messages.info(
+                            request,
+                            "Brouillon enregistré. Une demande d’appui est déjà active sur l’affaire.",
+                        )
+                        return redirect("affaire", pk=c.pk)
+                    return redirect("appui_devis", pk=c.pk, qid=draft.pk)
                 return redirect("devis", pk=c.pk, qid=draft.pk)
     return show(
         request,
@@ -448,6 +620,9 @@ def quote_edit(request, pk):
         form=form,
         draft=draft,
         preview=preview,
+        other_selection=selection if draft and selection and draft.service_id != selection.pk else None,
+        may_handoff=sales(request.user)
+        and not c.requests.exclude(state=Support.State.DONE).exists(),
         has_catalog=Service.objects.filter(active=True).exists(),
     )
 
@@ -458,6 +633,22 @@ def quote_view(request, pk, qid):
     q = get_object_or_404(Quote, case=c, pk=qid)
     u = request.user
     s = q.snapshot
+    permissions = {
+        "can_edit": can_edit(u, c) and not q.issued,
+        "can_ask": sales(u)
+        and c.outcome == "open"
+        and not c.requests.exclude(state="done").exists(),
+    }
+    if q.incomplete:
+        return show(
+            request,
+            "incomplete_quote",
+            nav="cases",
+            case=c,
+            quote=q,
+            summary=questionnaire_summary(q),
+            **permissions,
+        )
     return show(
         request,
         "quote",
@@ -473,9 +664,8 @@ def quote_view(request, pk, qid):
         warnings=s["warnings"],
         costs=s if u.read_cost else None,
         margin=s["margin"] if u.read_margin else None,
-        can_edit=can_edit(u, c) and not q.issued,
         can_issue=can_issue(u, c) and not q.issued and not s["warnings"],
-        can_ask=sales(u) and c.outcome == "open" and not c.requests.exclude(state="done").exists(),
+        **permissions,
     )
 
 
@@ -491,6 +681,8 @@ def issue(request, pk, qid):
         return redirect("devis", pk=c.pk, qid=q.pk)
     if str(q.revision) != request.POST.get("revision"):
         return blocked(request, c, "Le brouillon a été modifié. Vérifier la révision à remettre.")
+    if q.incomplete:
+        return blocked(request, c, "Complétez le questionnaire et recalculez le prix avant la remise.")
     if not q.service.active:
         return blocked(request, c, "La prestation a été retirée. Actualiser le brouillon.")
     try:

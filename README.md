@@ -49,12 +49,16 @@ Le premier compte arrive sur **Administration**. Ce compte gère la configuratio
 | Administrateur | Comptes et équipes de l’instance, journal d’administration. L’administrateur initial peut aussi gérer le catalogue. Les dossiers commerciaux sont accessibles via les profils métier. |
 | Commercial | Ses propres affaires dans son équipe, simulations, remises, demandes d’appui, issue commerciale et PDF client. |
 | Avant-vente | Demandes de son équipe à qualifier et dossiers qui lui ont été affectés. Modification et saisie du temps sur ses études actives. |
-| Manager AV | Dossiers de son équipe, affectations, suivi des études, temps AV, chiffrage et remises. |
+| Manager AV | Dossiers de son équipe, affectations, suivi des études, temps déclaré, reste à faire par personne et par affaire, chiffrage et remises. |
 | Direction | Consultation des affaires, indicateurs, demandes et documents de son équipe. Les coûts et la marge exigent leurs habilitations respectives. |
 
 ## Chiffrer une affaire témoin
 
-Avec le compte commercial, choisir **Nouvelle affaire**. Renseigner un client et un objet, ouvrir le chiffrage puis sélectionner **DEP-POSTE**. La simulation réagit aux réponses. Le bouton **Simuler** fonctionne aussi sans JavaScript. **Enregistrer le chiffrage** crée le brouillon.
+Le commercial peut aussi partir du **Catalogue**. Rechercher la référence, la désignation ou un terme utilisé par le client. Si la fiche contient des questions de préparation, ouvrir **À demander au client**. **Chiffrer cette prestation** permet de choisir une affaire ouverte ou d’en créer une. Le questionnaire reprend le brouillon en cours si l’affaire en possède un. La prestation du catalogue est présélectionnée à l’ouverture d’un nouveau brouillon.
+
+Dans **Catalogue et barèmes**, un référent habilité peut modifier une prestation et renseigner ses mots-clés et ses questions de préparation. Ces textes sont visibles par les utilisateurs du catalogue. Les quantités, options et calculs de prix proviennent du questionnaire de déploiement.
+
+Depuis l’accueil du commercial, choisir **Chiffrer une prestation**, puis une affaire ouverte ou **Nouvelle affaire**. Dans **Besoin**, sélectionner **DEP-POSTE**. Compléter **Intervention** et **Conditions**. Le prix HT se recalcule à chaque modification. Dans **Synthèse**, vérifier les réponses puis choisir **Enregistrer le chiffrage** pour créer ou actualiser le brouillon. Sans JavaScript, toutes les questions sont affichées et le bouton **Simuler** calcule le prix.
 
 | Question | Réponse du cas témoin |
 |---|---|
@@ -73,13 +77,21 @@ L’administrateur peut aussi publier une **majoration simple**. Pour une base i
 
 ## Tester le travail avant-vente
 
-1. Depuis la fiche affaire ou le brouillon, le commercial choisit **Demander un appui** et décrit le livrable. L’affaire peut exister sans chiffrage.
+Pour essayer le passage de relais, choisir la prestation et la date du barème, puis laisser le nombre d’équipements vide. **Garder en brouillon** conserve les réponses pour une reprise ultérieure. Le montant HT dépend des données manquantes et l’écran affiche **À établir**.
+
+1. Depuis n’importe quelle étape, le commercial choisit **Préparer une demande d’appui**. Il vérifie la synthèse, précise le livrable et éventuellement la date souhaitée, puis clique sur **Soumettre la demande**. La fiche affaire permet aussi de solliciter un appui sur une affaire sans chiffrage.
 2. Le manager ouvre **Demandes AV**, choisit un dossier et affecte un avant-vente de son équipe.
-3. L’avant-vente démarre l’étude, enregistre par exemple **45 minutes** de cadrage, peut mettre la demande en attente avec motif, puis la reprendre et saisir le libellé du livrable.
+3. L’avant-vente consulte le **Questionnaire transmis** sur la fiche. Il peut rouvrir le chiffrage, confirmer la quantité et enregistrer le prix. Les réponses et les points ouverts transmis avec la demande restent consultables après ses modifications et la livraison de l’étude. Il démarre l’étude, enregistre par exemple **45 minutes** de cadrage, peut mettre la demande en attente avec motif, puis la reprendre et saisir le libellé du livrable.
 4. Le commercial enregistre la remise d’une offre complète et télécharge la proposition PDF. Cette action date la remise et conserve le fichier. L’envoi au client reste manuel.
 5. La direction retrouve le dossier, le montant de la dernière offre remise et l’activité déclarée. Une seconde remise de la même affaire remplace la première dans le montant consolidé. Les heures de pilotage vendues n’alimentent pas le temps AV réalisé.
 
 Un taux métier manquant pour une base interne positive laisse le coût à compléter et bloque la remise. Un chantier entièrement sous-traité n’a besoin d’aucun taux métier pour produire des frais nuls. Une contrainte hors horaires standard ou une recette indéterminée déclenche un point à qualifier. Le pilote permet de faire l’étude. Les prestations qui restent hors du modèle commercial pris en charge se traitent à part.
+
+## Suivre la charge de l’équipe avant-vente
+
+Depuis la demande d’appui sur la fiche affaire, le pilote ou son manager clique sur **Estimer le reste à faire**. La saisie se fait en minutes. Une estimation de 150 minutes apparaît sous la forme **2 h 30**. Un zéro explicite indique que l’étude ne demande plus de travail prévu. Une estimation manquante apparaît comme **À estimer**. Si le besoin évolue et doit être réévalué, effacer la valeur et enregistrer. Une saisie de temps et une révision du reste à faire sont deux actions distinctes.
+
+Dans **Pilotage AV**, le manager choisit les dates des jours travaillés qu’il veut examiner. Le réalisé de chaque personne additionne ses déclarations sur cette période, y compris celles d’une affaire clôturée. Le reste à faire correspond à l’estimation actuelle des appuis ouverts, rattachée à leur pilote actuel. Les appuis sans pilote apparaissent sous **À affecter**. Le détail par affaire ouvre le dossier correspondant.
 
 ## Exploitation de l’essai
 
@@ -110,7 +122,7 @@ Pour changer le port du serveur, modifier `AV_PORT` dans `.env` et relancer `doc
 ## Contenu technique et limites du lot
 
 - **Pile.** Django 5.2, Python 3.13 dans le conteneur, PostgreSQL 17, Gunicorn, HTML rendu côté serveur, JavaScript local pour la simulation, WhiteNoise pour les actifs statiques et ReportLab pour les PDF.
-- **Organisation.** `atelier/models.py` et `atelier/migrations/` portent le modèle et la migration initiale. `pricing.py` est le moteur décimal indépendant. `services.py` résout les publications, `access.py` applique les périmètres, `administration.py` porte la console et `documents.py` produit le fichier client.
+- **Organisation.** `atelier/models.py` et `atelier/migrations/` portent le modèle et les migrations du portail. `pricing.py` est le moteur décimal indépendant. `services.py` résout les publications, `access.py` applique les périmètres, `administration.py` porte la console et `documents.py` produit le fichier client.
 - **Cohérence.** La remise vérifie les droits, la version, les tarifs encore applicables et le contenu du brouillon. Une transaction verrouille l’affaire et la version et fige le PDF. Les formulaires refusent une révision périmée. L’historique des remises et le journal ont des audiences distinctes.
 - **Périmètre livré.** Questionnaire de déploiement, chiffrage ponctuel en euros HT, offre globale par affaire, un pilote par étude et une équipe par compte. Toutes les prestations configurées utilisent cette famille de questionnaire.
 - **Évolutions du cahier des charges.** SSO et MFA d’entreprise, CRM et ERP, imports Excel de masse, catalogue multi-familles avec éditeur de questions, P&L BUILD/RUN pluriannuel, variantes par lot, frais de structure, workflow d’approbation, pièces jointes libres et notifications différées relèvent des lots suivants. Le prototype utilise des comptes locaux, une génération PDF synchrone et des rôles PostgreSQL distincts pour le serveur web et les migrations.
@@ -137,7 +149,7 @@ git clone --branch main ../atelier-av-original.bundle ../atelier-av-original
 
 Pour poursuivre les essais à partir d’un ancien bundle déjà cloné, garder ce répertoire et créer un nouveau clone GitHub à côté. Une instance PostgreSQL déjà alimentée utilise les secrets de son fichier `.env` d’origine. Conserver ce fichier et sauvegarder la base avant toute bascule.
 
-Pour mettre à jour une installation Docker existante, depuis la branche `main`, sauvegarder la base puis récupérer les changements.
+Pour mettre à jour une installation Docker existante, lancer les commandes suivantes depuis le clone, sur la branche utilisée pour le déploiement. La sauvegarde inclut les affaires et les PDF remis.
 
 ```bash
 bash scripts/sauvegarder.sh

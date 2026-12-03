@@ -1,5 +1,35 @@
-{% extends 'atelier/base.html' %}{% load atelier_ui %}{% block title %}Tableau de bord{% endblock %}{% block content %}
-<header class="pagehead"><div><h1>Tableau de bord</h1><p>Encours et activité de votre périmètre.</p></div>{% if may_create %}<a class="button" href="{% url 'nouvelle_affaire' %}">+ Nouvelle affaire</a>{% endif %}</header>
-<div class="metrics"><article class="metric highlight"><span>Affaires ouvertes</span><strong>{{ open_count }}</strong><small>En cours de traitement</small></article><article class="metric"><span>Demandes AV actives</span><strong>{{ studies_count }}</strong><small>Qualification et étude</small></article><article class="metric"><span>Temps AV réalisé</span><strong>{{ hours|floatformat:"-2" }} <em>h</em></strong><small>Activité déclarée</small></article><article class="metric"><span>Offres remises HT</span><strong class="amount">{{ volume|euro }}</strong><small>Dernière remise par affaire</small></article></div>
-<section class="card"><div class="card-head"><h2>Dernières affaires</h2><a href="{% url 'affaires' %}">Tout voir →</a></div>{% include 'atelier/cases_table.html' with cases=recent %}</section>
-<section class="card"><div class="card-head"><h2>Demandes à suivre</h2><a href="{% url 'demandes' %}">Ouvrir la file →</a></div>{% if queue %}{% for r in queue %}<a class="list-row" href="{% url 'affaire' r.case_id %}"><div><strong>{{ r.case.title }}</strong><small>{{ r.case.client }} · {{ r.assignee.label|default:"Sans pilote" }}</small></div><span class="badge {{ r.state }}">{{ r.get_state_display }}</span></a>{% endfor %}{% else %}<div class="empty">Aucune demande en attente d’intervention.</div>{% endif %}</section>{% endblock %}
+{% extends 'atelier/base.html' %}{% load atelier_ui %}
+{% block title %}Tableau de bord{% endblock %}
+{% block content %}
+<header class="pagehead welcome">
+  <div><p class="dateline">{{ today|date:"l j F"|capfirst }}</p><h1>Bonjour {% firstof user.first_name user.username %}</h1></div>
+  <div class="actions">
+    {% if may_create %}
+      <a class="button secondary" href="{% url 'affaires' %}?action=appui">{% icon 'lifebuoy' %}Demander un appui</a>
+      <a class="button" href="{% url 'affaires' %}?action=chiffrer">{% icon 'calculator' %}Chiffrer une prestation</a>
+    {% elif is_manager %}
+      <a class="button secondary" href="{% url 'demandes' %}?etat=study">{% icon 'clipboard-text' %}Études en cours</a>
+      <a class="button" href="{% url 'demandes' %}?etat=queued">{% icon 'users-three' %}Demandes à affecter</a>
+    {% else %}
+      <a class="button" href="{% url 'demandes' %}">{% icon 'lifebuoy' %}Voir les demandes AV</a>
+    {% endif %}
+  </div>
+</header>
+<section class="portfolio" aria-labelledby="titre-encours">
+  <div class="section-head"><h2 id="titre-encours">{% if may_create %}Mes affaires en cours{% else %}Affaires en cours{% endif %}</h2><a class="quiet-link" href="{% url 'affaires' %}">Voir le portefeuille {% icon 'arrow-right' %}</a></div>
+  <nav class="chips" aria-label="Filtrer les affaires en cours">
+    {% for key,label,count in filters %}<a href="?filtre={{ key }}" class="chip" {% if key == selected %}aria-current="true"{% endif %}>{{ label }} <span>{{ count }}</span></a>{% endfor %}
+  </nav>
+  {% include 'atelier/cases_table.html' with cases=rows %}
+  {% include 'atelier/pager.html' %}
+</section>
+<section class="activity-summary" aria-labelledby="titre-activite">
+  <div class="section-head"><h2 id="titre-activite">Activité avant-vente</h2></div>
+  <div class="metrics">
+    <article class="metric"><span>{% icon 'folder-open' %}Affaires ouvertes</span><strong>{{ open_count }}</strong></article>
+    <article class="metric"><span>{% icon 'lifebuoy' %}Demandes AV actives</span><strong>{{ studies_count }}</strong></article>
+    <article class="metric"><span>{% icon 'clock' %}Temps AV réalisé</span><strong>{{ hours|floatformat:"-2" }} <em>h</em></strong></article>
+    <article class="metric"><span>{% icon 'file-text' %}Offres remises HT</span><strong>{{ volume|euro }}</strong><small>Dernière remise par affaire</small></article>
+  </div>
+</section>
+{% endblock %}

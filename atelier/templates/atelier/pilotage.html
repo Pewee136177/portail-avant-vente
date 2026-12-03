@@ -1,0 +1,39 @@
+{% extends 'atelier/base.html' %}{% load atelier_ui %}
+{% block title %}Pilotage AV{% endblock %}
+{% block content %}
+<header class="pagehead">
+  <div><h1>Pilotage AV</h1><p>{{ user.team.name }} · Charge des études et temps déclaré.</p></div>
+</header>
+<form class="filters" method="get" aria-label="Période d’activité">
+  <div>{{ period.du.label_tag }}{{ period.du }}{{ period.du.errors }}</div>
+  <div>{{ period.au.label_tag }}{{ period.au }}{{ period.au.errors }}</div>
+  <button class="secondary">Appliquer</button>
+</form>
+{% if refreshed %}
+<p class="form-intro">Le réalisé correspond aux jours travaillés de la période. Le reste à faire reflète les dernières estimations des appuis ouverts au {{ refreshed|date:"d/m/Y à H:i" }}.</p>
+<div class="metrics admin-metrics">
+  <article class="metric"><span>{% icon 'clock' %}Réalisé sur la période</span><strong>{{ total_done|duree_av }}</strong></article>
+  <article class="metric"><span>{% icon 'clipboard-text' %}Reste à faire renseigné</span><strong>{% if missing and missing == total_active %}À estimer{% else %}{{ total_remaining|duree_av }}{% endif %}</strong></article>
+  <article class="metric"><span>{% icon 'lifebuoy' %}Appuis sans estimation</span><strong>{{ missing }}</strong><small>Sur {{ total_active }} appui{{ total_active|pluralize }} actif{{ total_active|pluralize }}</small></article>
+</div>
+<section class="card">
+  <div class="card-head"><h2>Par personne</h2></div>
+  <div class="scroll"><table><thead><tr><th>Contributeur</th><th>Réalisé déclaré</th><th>Appuis pilotés</th><th>Reste à faire actuel</th><th>Sans estimation</th></tr></thead>
+  <tbody>{% for person in people %}<tr>
+    <td>{{ person.name }}</td><td>{{ person.done|duree_av }}</td><td>{{ person.active }}</td>
+    <td>{% if person.missing and person.missing == person.active %}À estimer{% else %}{{ person.remaining|duree_av }}{% endif %}</td><td>{{ person.missing }}</td>
+  </tr>{% empty %}<tr><td colspan="5">Aucune activité sur la période et aucun appui en cours.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <div class="card-head"><h2>Par affaire</h2></div>
+  <div class="scroll"><table><thead><tr><th>Affaire</th><th>Pilote actuel</th><th>Échéance AV</th><th>Réalisé déclaré</th><th>Reste à faire actuel</th></tr></thead>
+  <tbody>{% for c in rows %}{% with r=c.current_support.0 %}<tr>
+    <td><a class="record" href="{% url 'affaire' c.pk %}">{{ c.title }}</a><small>{{ c.client }} · {{ c.get_outcome_display }}</small></td>
+    <td>{% if r %}{{ r.assignee.label|default:"À affecter" }}{% else %}Sans appui actif{% endif %}</td>
+    <td>{% if r %}{{ r.due|date:"d/m/Y"|default:"À convenir" }}{% else %}Sans échéance{% endif %}</td>
+    <td>{{ c.done|duree_av }}</td><td>{% if r %}{{ r.remaining_minutes|duree_av }}{% if r.estimated_at %}<small>{{ r.estimated_at|date:"d/m/Y à H:i" }}</small>{% endif %}{% else %}Sans appui actif{% endif %}</td>
+  </tr>{% endwith %}{% empty %}<tr><td colspan="5">Aucune affaire pour cette sélection.</td></tr>{% endfor %}</tbody></table></div>
+  {% include 'atelier/pager.html' %}
+</section>
+{% endif %}
+{% endblock %}

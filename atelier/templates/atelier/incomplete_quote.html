@@ -1,0 +1,12 @@
+{% extends 'atelier/base.html' %}{% load atelier_ui %}
+{% block title %}Brouillon V{{ quote.number }}{% endblock %}
+{% block content %}
+<a class="back" href="{% url 'affaire' case.pk %}">{% icon 'arrow-left' %}{{ case.client }}</a>
+<header class="pagehead"><div><p class="dateline">{{ case.title }} · {{ case.ref }}</p><h1>Brouillon à compléter</h1></div>
+  <div class="actions">
+    {% if can_ask %}<a class="button secondary" href="{% url 'appui_devis' case.pk quote.pk %}">{% icon 'lifebuoy' %}Demander un appui AV</a>{% endif %}
+    {% if can_edit %}<a class="button" href="{% url 'chiffrer' case.pk %}">{% icon 'calculator' %}Reprendre le brouillon</a>{% endif %}
+  </div>
+</header>
+<section class="card form-panel"><h2>Questionnaire enregistré</h2>{% include 'atelier/questionnaire_summary.html' with summary=summary only %}</section>
+{% endblock %}

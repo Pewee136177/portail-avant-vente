@@ -1,22 +1,59 @@
-{% load static %}<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#153d38">
-<title>{% block title %}Portail avant-vente{% endblock %} · Atelier AV</title><link rel="icon" href="data:,">
-<link rel="stylesheet" href="{% static 'atelier/ui.css' %}"><script src="{% static 'atelier/ui.js' %}" defer></script></head>
-<body><a class="skip" href="#contenu">Aller au contenu</a>
+{% load static atelier_ui %}<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161826">
+  <title>{% block title %}Portail avant-vente{% endblock %} · Atelier AV</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{% static 'atelier/ui.css' %}">
+  <script src="{% static 'atelier/ui.js' %}" defer></script>
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
 {% if user.is_authenticated %}
-<div class="shell"><aside class="sidebar"><a class="brand" href="{% url 'accueil' %}"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Atelier <b>AV</b></a>
-<nav aria-label="Navigation principale">
-{% if not user.is_portal_admin %}<div class="nav-group">Espace de travail</div>
-<a {% if nav == 'home' %}aria-current="page"{% endif %} href="{% url 'accueil' %}"><span class="glyph" aria-hidden="true">▦</span>Tableau de bord</a>
-<a {% if nav == 'cases' %}aria-current="page"{% endif %} href="{% url 'affaires' %}"><span class="glyph" aria-hidden="true">▱</span>Affaires</a>
-<a {% if nav == 'queue' %}aria-current="page"{% endif %} href="{% url 'demandes' %}"><span class="glyph" aria-hidden="true">⇄</span>Demandes AV</a>{% endif %}
-<div class="nav-group">Référentiels</div><a {% if nav == 'catalog' %}aria-current="page"{% endif %} href="{% url 'catalogue' %}"><span class="glyph" aria-hidden="true">▤</span>Catalogue</a>
-{% if user.is_portal_admin %}<a {% if nav == 'admin' %}aria-current="page"{% endif %} href="{% url 'administration' %}"><span class="glyph" aria-hidden="true">⚙</span>Administration</a>{% elif user.manages_catalog %}<a href="{% url 'admin_catalogue' %}"><span class="glyph" aria-hidden="true">⚙</span>Gérer le catalogue</a>{% endif %}
-</nav><div class="side-foot"><span class="avatar">{{ user.label|slice:":1"|upper }}</span><div><strong>{{ user.label }}</strong><small>{{ user.profile_label }}</small></div></div></aside>
-<div class="workspace"><header class="topbar"><span class="context"><i></i>{{ user.team.name|default:"Espace interne" }}</span><div><a href="{% url 'password' %}">Mon compte</a><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-button" type="submit">Déconnexion</button></form></div></header>
-<main id="contenu" class="main">
-{% else %}<main id="contenu" class="guest">{% endif %}
-{% if messages %}{% for msg in messages %}<div role="status" class="notice">{{ msg }}</div>{% endfor %}{% endif %}
-{% block content %}{% endblock %}
-</main>{% if user.is_authenticated %}</div></div>{% endif %}
-</body></html>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="{% url 'accueil' %}"><span class="mark">{% icon 'compass-tool' %}</span>Portail avant-vente</a>
+    <nav class="navigation" aria-label="Navigation principale">
+      {% if user.is_portal_admin %}
+        <a {% if nav == 'admin' and request.resolver_match.url_name == 'administration' %}aria-current="page"{% endif %} href="{% url 'administration' %}">{% icon 'house' %}Accueil admin</a>
+        <a {% if request.resolver_match.url_name == 'comptes' or request.resolver_match.url_name == 'compte' or request.resolver_match.url_name == 'nouveau_compte' %}aria-current="page"{% endif %} href="{% url 'comptes' %}">{% icon 'identification-card' %}Comptes</a>
+        <a {% if request.resolver_match.url_name == 'equipes' %}aria-current="page"{% endif %} href="{% url 'equipes' %}">{% icon 'users-three' %}Équipes</a>
+      {% else %}
+        <a {% if nav == 'home' %}aria-current="page"{% endif %} href="{% url 'accueil' %}">{% icon 'house' %}Accueil</a>
+        <a {% if nav == 'cases' %}aria-current="page"{% endif %} href="{% url 'affaires' %}">{% icon 'folder-open' %}Affaires</a>
+        <a {% if nav == 'queue' %}aria-current="page"{% endif %} href="{% url 'demandes' %}">{% icon 'lifebuoy' %}Demandes AV</a>
+        {% if user.role == 'manager' and user.team_id %}<a {% if nav == 'pilotage' %}aria-current="page"{% endif %} href="{% url 'pilotage' %}">{% icon 'clock' %}Pilotage AV</a>{% endif %}
+      {% endif %}
+      <a {% if request.resolver_match.url_name == 'catalogue' %}aria-current="page"{% endif %} href="{% url 'catalogue' %}">{% icon 'books' %}Catalogue</a>
+      {% if user.manages_catalog %}<a {% if request.resolver_match.url_name == 'admin_catalogue' or request.resolver_match.url_name == 'ref_create' or request.resolver_match.url_name == 'ref_edit' %}aria-current="page"{% endif %} href="{% url 'admin_catalogue' %}">{% icon 'gear-six' %}Catalogue et barèmes</a>{% endif %}
+      {% if user.is_portal_admin %}<a {% if request.resolver_match.url_name == 'journal' %}aria-current="page"{% endif %} href="{% url 'journal' %}">{% icon 'clipboard-text' %}Journal</a>{% endif %}
+    </nav>
+    <a class="side-foot" href="{% url 'password' %}"><span class="avatar">{% firstof user.first_name.0 user.username.0 %}{{ user.last_name.0 }}</span><span><strong>{{ user.label }}</strong><small>{{ user.profile_label }}</small></span></a>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <form class="global-search" role="search" method="get" action="{% if user.is_portal_admin %}{% url 'comptes' %}{% else %}{% url 'affaires' %}{% endif %}">
+        {% if user.is_portal_admin %}<label class="sr-only" for="global-q">Rechercher un compte</label>{% else %}<label class="sr-only" for="global-q">Rechercher une affaire ou un client</label>{% endif %}
+        <button type="submit" class="search-icon" aria-label="Lancer la recherche">{% icon 'magnifying-glass' %}</button>
+        <input id="global-q" type="search" name="q" maxlength="100" placeholder="{% if user.is_portal_admin %}Rechercher un compte{% else %}Rechercher une affaire ou un client{% endif %}" value="{{ q }}">
+      </form>
+      <span class="team-context">{% icon 'users-three' %}{{ user.team.name|default:"Espace interne" }}</span>
+      <details class="account">
+        <summary aria-label="Menu du compte" title="Mon compte">{% icon 'user-circle' %}</summary>
+        <div class="account-menu"><strong>{{ user.label }}<small>{{ user.profile_label }}</small></strong><a href="{% url 'password' %}">Mon compte</a>
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="menu-button">{% icon 'sign-out' %}Déconnexion</button></form>
+        </div>
+      </details>
+    </header>
+    <main id="contenu" class="main">
+{% else %}
+    <main id="contenu" class="guest">
+{% endif %}
+  {% for msg in messages %}<div role="status" class="notice">{{ msg }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+    </main>
+{% if user.is_authenticated %}</div></div>{% endif %}
+</body>
+</html>

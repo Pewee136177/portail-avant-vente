@@ -1,1 +1,28 @@
-{% if cases %}<div class="scroll"><table><thead><tr><th>Affaire</th><th>Client</th><th>Commercial</th><th>Issue</th></tr></thead><tbody>{% for c in cases %}<tr><td><a class="record" href="{% url 'affaire' c.pk %}">{{ c.title }}</a><small>{{ c.ref }}</small></td><td>{{ c.client }}</td><td>{{ c.owner.label }}</td><td><span class="badge {{ c.outcome }}">{{ c.get_outcome_display }}</span></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty">Aucune affaire dans cette sélection.</div>{% endif %}
+{% load atelier_ui %}
+{% if cases %}
+<div class="scroll case-list">
+<table class="portfolio-table">
+  <thead><tr><th scope="col">Affaire</th><th scope="col">Avant-vente</th><th scope="col">Prochaine étape</th><th scope="col">Échéance AV</th><th scope="col" class="money">Montant HT</th></tr></thead>
+  <tbody>
+  {% for c in cases %}{% with r=c.active_support.0 %}
+    <tr>
+      <td class="case-name">
+        <a class="record" href="{% if action %}{% url action c.pk %}{% if selection %}?prestation={{ selection.pk }}{% endif %}{% else %}{% url 'affaire' c.pk %}{% endif %}">{{ c.client }}<small>{{ c.title }}</small></a>
+        {% if show_owner %}<small class="case-meta">{{ c.ref }} · {{ c.owner.label }}</small>{% endif %}
+      </td>
+      <td data-label="Avant-vente">
+        {% if r %}<span class="badge {{ r.state }}">{{ r.get_state_display }}</span><small>{{ r.assignee.label|default:"À affecter" }}</small>
+        {% elif c.outcome != 'open' %}<span class="badge {{ c.outcome }}">{{ c.get_outcome_display }}</span>
+        {% else %}<span class="badge">Sans appui</span>{% endif %}
+      </td>
+      <td data-label="Prochaine étape">{% include 'atelier/case_step.html' with outcome=c.outcome support=r version=c.last_version issued=c.last_issued price=c.last_price only %}</td>
+      <td data-label="Échéance AV" class="deadline">{% if r.due %}<time datetime="{{ r.due|date:'Y-m-d' }}">{{ r.due|date:"j b Y" }}</time>{% else %}<span class="muted">{% if r %}À convenir{% else %}Sans échéance{% endif %}</span>{% endif %}</td>
+      <td data-label="Montant HT" class="money">{% if c.last_version %}<strong>{{ c.last_price|euro }}</strong><small>{% if c.last_issued %}Remis{% else %}Brouillon{% endif %} · V{{ c.last_version }}</small>{% else %}<span class="muted">À chiffrer</span>{% endif %}</td>
+    </tr>
+  {% endwith %}{% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">{% if action == 'appui' %}Aucune affaire ouverte sans demande d’appui dans cette sélection.{% elif action == 'chiffrer' %}Aucune affaire ouverte à chiffrer dans cette sélection.{% else %}Aucune affaire dans cette sélection.{% endif %}</div>
+{% endif %}

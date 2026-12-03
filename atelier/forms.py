@@ -1,7 +1,10 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError
-from django.utils import timezone
+from django.utils import formats, timezone
+from .pricing import ANSWER_FIELDS
 from .models import User, Team, Trade, Service, Tariff, FeeRate, Case, Support, Activity
 
 
@@ -21,6 +24,9 @@ class CaseForm(forms.ModelForm):
 
 
 class BriefForm(forms.ModelForm):
+    operation = forms.UUIDField(required=False, widget=forms.HiddenInput)
+    quote_revision = forms.IntegerField(required=False, min_value=1, widget=forms.HiddenInput)
+
     class Meta:
         model = Support
         fields = ["brief", "due"]
@@ -103,24 +109,83 @@ class QuoteForm(forms.Form):
     draft_id = forms.UUIDField(widget=forms.HiddenInput, required=False)
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=0, initial=0)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, partial=False, **kwargs):
+        kwargs.setdefault("label_suffix", "")
         super().__init__(*args, **kwargs)
         self.fields["service"].queryset = Service.objects.filter(active=True).order_by("name")
+        for name in ANSWER_FIELDS:
+            field = self.fields[name]
+            field.widget.attrs["data-may-defer"] = "true"
+            if isinstance(field, forms.ChoiceField):
+                field.choices = [*field.choices, ("", "À confirmer")]
+            if partial:
+                field.required = False
+                field.widget.attrs["required"] = True
+
+    @classmethod
+    def answer_rows(cls, answers):
+        rows = []
+        for name in ANSWER_FIELDS:
+            field = cls.base_fields[name]
+            value = answers.get(name)
+            if value not in (None, ""):
+                if isinstance(field, forms.ChoiceField):
+                    value = dict(field.choices).get(value, value)
+                elif isinstance(field, forms.DecimalField):
+                    value = formats.localize(Decimal(value))
+                else:
+                    value = str(value)
+            rows.append({"label": field.label, "value": value})
+        return rows
+
+    def steps(self):
+        sections = [
+            (
+                "Besoin",
+                "Prestation et périmètre",
+                "Choisissez la prestation du catalogue et précisez le volume à déployer.",
+                ("service", "valuation", "units", "sites"),
+            ),
+            (
+                "Intervention",
+                "Organisation de l’intervention",
+                "Répartissez la réalisation et le pilotage entre vos équipes et vos partenaires.",
+                ("outsourced", "visits", "pilot", "hours"),
+            ),
+            (
+                "Conditions",
+                "Conditions de réalisation",
+                "Vérifiez les fournitures, les déplacements, les accès et la recette.",
+                ("supplies", "travel", "schedule", "acceptance"),
+            ),
+            ("Synthèse", "Vérifier le chiffrage", "", ()),
+        ]
+        return [
+            {
+                "label": label,
+                "title": title,
+                "description": description,
+                "fields": [self[name] for name in names],
+            }
+            for label, title, description, names in sections
+        ]
 
     def clean(self):
         d = super().clean()
-        if d.get("outsourced", 0) > d.get("units", 100000):
+        units, outsourced = d.get("units"), d.get("outsourced")
+        sites, visits = d.get("sites"), d.get("visits")
+        hours, pilot = d.get("hours"), d.get("pilot")
+        if units is not None and outsourced is not None and outsourced > units:
             self.add_error("outsourced", "La part sous-traitée dépasse le nombre d’équipements.")
-        if d.get("visits", 100000) < d.get("sites", 0):
+        if sites is not None and visits is not None and visits < sites:
             self.add_error("visits", "Prévoir au moins une visite pour chaque site.")
-        if d.get("sites", 0) > d.get("units", 100000):
+        if units is not None and sites is not None and sites > units:
             self.add_error(
                 "sites",
                 "Une intervention de déploiement doit compter au moins un équipement par site.",
             )
-        if "hours" in d and (
-            (d.get("pilot") == "none" and d["hours"] != 0)
-            or (d.get("pilot") in ("internal", "partner") and d["hours"] == 0)
+        if hours is not None and (
+            (pilot == "none" and hours != 0) or (pilot in ("internal", "partner") and hours == 0)
         ):
             self.add_error(
                 "hours",
@@ -204,7 +269,12 @@ class TradeForm(forms.ModelForm):
 class ServiceForm(forms.ModelForm):
     class Meta:
         model = Service
-        fields = ["code", "name", "description", "active"]
+        fields = ["code", "name", "description", "search_terms", "customer_questions", "active"]
+        widgets = {"customer_questions": forms.Textarea(attrs={"rows": 4})}
+        help_texts = {
+            "search_terms": "Ajoutez les termes que les commerciaux emploient pour chercher cette prestation.",
+            "customer_questions": "Une question par ligne. Ces questions apparaissent dans le catalogue et servent à préparer l’entretien.",
+        }
 
 
 class TariffForm(forms.ModelForm):

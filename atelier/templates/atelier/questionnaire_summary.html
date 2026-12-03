@@ -1,0 +1,18 @@
+{% load atelier_ui %}
+<div class="question-summary">
+  <dl class="answer-review brief-facts">
+    <div><dt>Prestation</dt><dd>{{ summary.reference }} · {{ summary.service }}</dd></div>
+    <div><dt>Version du chiffrage</dt><dd>V{{ summary.number }} · révision {{ summary.revision }}</dd></div>
+    <div><dt>Date du barème</dt><dd>{{ summary.valuation }}</dd></div>
+    <div><dt>Prix de vente HT</dt><dd>{% if summary.price != None %}{{ summary.price|euro }}{% else %}À établir{% endif %}</dd></div>
+  </dl>
+  {% if summary.demo %}<small>Tarifs de démonstration.</small>{% endif %}
+  {% if summary.warnings %}
+    <h3>Points à confirmer</h3>
+    <ul class="open-points">{% for warning in summary.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+  {% endif %}
+  <h3>Réponses au questionnaire</h3>
+  <dl class="answer-review brief-answers">
+    {% for row in summary.answers %}<div><dt>{{ row.label }}</dt><dd>{% if row.value != None and row.value != "" %}{{ row.value }}{% else %}<span class="muted">À confirmer</span>{% endif %}</dd></div>{% endfor %}
+  </dl>
+</div>
